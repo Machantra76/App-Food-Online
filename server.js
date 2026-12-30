@@ -7,11 +7,12 @@ const { Pool } = pg;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 
-app.use(express.json());
+// អនុញ្ញាត JSON ទំហំដល់ 10MB សម្រាប់ទទួលរូបភាពពី Choose File
+app.use(express.json({ limit: "10mb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
 if (!process.env.DATABASE_URL) {
-  throw new Error("Missing DATABASE_URL");
+  throw new Error("Missing DATABASE_URL environment variable");
 }
 
 const pool = new Pool({
@@ -86,25 +87,21 @@ async function initDB() {
     );
   }
 }
-// បញ្ចូលមុខម្ហូបថ្មីទៅ Neon
-app.post("/api/menu", async (req, res) => {
-  const { restaurantId, name, price, originalPrice, imageUrl } = req.body;
-  if (!restaurantId || !name || price == null) {
-    return res.status(400).json({ error: "Missing required fields" });
-  }
-  const { rows } = await pool.query(
-    `INSERT INTO menu_items (restaurant_id, name, price, original_price, image_url)
-     VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-    [
-      Number(restaurantId),
-      name.trim(),
-      Number(price),
-      originalPrice ? Number(originalPrice) : null,
-      (imageUrl || "").trim() || "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=600",
-    ]
-  );
-  res.status(201).json({ item: rows[0] });
+
+// ទាញទិន្នន័យហាង និងមុខម្ហូប
+app.get("/api/home", async (req, res) => {
+  const q = (req.query.q || "").trim();
+  const [restaurants, menu] = await Promise.all([
+    q
+      ? pool.query("SELECT * FROM restaurants WHERE name ILIKE $1 OR cuisine ILIKE $1 ORDER BY id DESC", [`%${q}%`])
+      : pool.query("SELECT * FROM restaurants ORDER BY id DESC"),
+    q
+      ? pool.query("SELECT * FROM menu_items WHERE name ILIKE $1 ORDER BY id DESC", [`%${q}%`])
+      : pool.query("SELECT * FROM menu_items ORDER BY id DESC"),
+  ]);
+  res.json({ restaurants: restaurants.rows, menu: menu.rows });
 });
+
 // បញ្ចូលមុខទំនិញថ្មី
 app.post("/api/menu", async (req, res) => {
   const { restaurantId, name, price, originalPrice, imageUrl } = req.body;
@@ -149,42 +146,8 @@ app.delete("/api/menu/:id", async (req, res) => {
   await pool.query("DELETE FROM menu_items WHERE id = $1", [req.params.id]);
   res.json({ ok: true });
 });
-// បញ្ចូលហាងថ្មីទៅ Neon
-app.post("/api/restaurants", async (req, res) => {
-  const { name, cuisine, rating = 4.8, etaMinutes = 25, deliveryFee = 0.5, promoTag = "", imageUrl } = req.body;
-  if (!name || !cuisine) {
-    return res.status(400).json({ error: "Missing name or cuisine" });
-  }
-  const { rows } = await pool.query(
-    `INSERT INTO restaurants (name, cuisine, rating, eta_minutes, delivery_fee, promo_tag, image_url)
-     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-    [
-      name.trim(),
-      cuisine.trim(),
-      Number(rating),
-      Number(etaMinutes),
-      Number(deliveryFee),
-      promoTag.trim() || null,
-      (imageUrl || "").trim() || "https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=900",
-    ]
-  );
-  res.status(201).json({ restaurant: rows[0] });
-});
 
-// API Endpoints (Cloud DB - គ្មាន localStorage)
-app.get("/api/home", async (req, res) => {
-  const q = (req.query.q || "").trim();
-  const [restaurants, menu] = await Promise.all([
-    q
-      ? pool.query("SELECT * FROM restaurants WHERE name ILIKE $1 OR cuisine ILIKE $1 ORDER BY id", [`%${q}%`])
-      : pool.query("SELECT * FROM restaurants ORDER BY id"),
-    q
-      ? pool.query("SELECT * FROM menu_items WHERE name ILIKE $1 ORDER BY id", [`%${q}%`])
-      : pool.query("SELECT * FROM menu_items ORDER BY id"),
-  ]);
-  res.json({ restaurants: restaurants.rows, menu: menu.rows });
-});
-
+// កន្ត្រកទំនិញក្នុង Cloud DB
 app.get("/api/cart/:userId", async (req, res) => {
   const { rows } = await pool.query(
     `SELECT c.menu_item_id, c.quantity, m.name, m.price, m.image_url
@@ -208,6 +171,7 @@ app.post("/api/cart", async (req, res) => {
   res.json({ ok: true });
 });
 
+// បញ្ជាទិញ
 app.post("/api/orders", async (req, res) => {
   const { userId = 1, deliveryAddress = "Phnom Penh" } = req.body;
   const cart = await pool.query(
