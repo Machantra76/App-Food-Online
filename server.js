@@ -20,7 +20,6 @@ const pool = new Pool({
   ssl: { rejectUnauthorized: false },
 });
 
-// បង្កើត Table និងទិន្នន័យគំរូស្វ័យប្រវត្តិលើ Neon ពេល Server ចាប់ផ្តើម
 async function initDB() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS users (
@@ -42,6 +41,7 @@ async function initDB() {
       eta_minutes INT DEFAULT 25,
       delivery_fee NUMERIC(10,2) DEFAULT 0.50,
       promo_tag VARCHAR(120),
+      promo_expires_at TIMESTAMPTZ,
       image_url TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS menu_items (
@@ -51,6 +51,7 @@ async function initDB() {
       name VARCHAR(140) NOT NULL,
       price NUMERIC(10,2) NOT NULL,
       original_price NUMERIC(10,2),
+      prep_minutes INT DEFAULT 15,
       image_url TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS cart_items (
@@ -66,6 +67,8 @@ async function initDB() {
       total_amount NUMERIC(10,2) NOT NULL,
       delivery_address TEXT NOT NULL,
       status VARCHAR(30) DEFAULT 'CONFIRMED',
+      estimated_minutes INT DEFAULT 25,
+      accepted_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
     CREATE TABLE IF NOT EXISTS order_items (
@@ -78,9 +81,16 @@ async function initDB() {
     );
   `);
 
+  // Migration ស្វ័យប្រវត្តិសម្រាប់ Database ចាស់លើ Neon
   await pool.query(`
     ALTER TABLE menu_items
-    ADD COLUMN IF NOT EXISTS category_id INT REFERENCES categories(id) ON DELETE SET NULL
+      ADD COLUMN IF NOT EXISTS category_id INT REFERENCES categories(id) ON DELETE SET NULL,
+      ADD COLUMN IF NOT EXISTS prep_minutes INT DEFAULT 15;
+    ALTER TABLE restaurants
+      ADD COLUMN IF NOT EXISTS promo_expires_at TIMESTAMPTZ;
+    ALTER TABLE orders
+      ADD COLUMN IF NOT EXISTS estimated_minutes INT DEFAULT 25,
+      ADD COLUMN IF NOT EXISTS accepted_at TIMESTAMPTZ;
   `);
 
   const catCount = await pool.query("SELECT COUNT(*) FROM categories");
@@ -99,11 +109,11 @@ async function initDB() {
       "INSERT INTO users (id, name, location_label, is_pro) VALUES (1, 'Guest Buyer', 'Phnom Penh', true) ON CONFLICT DO NOTHING"
     );
     const r = await pool.query(`
-      INSERT INTO restaurants (name, cuisine, rating, eta_minutes, delivery_fee, promo_tag, image_url)
+      INSERT INTO restaurants (name, cuisine, rating, eta_minutes, delivery_fee, promo_tag, promo_expires_at, image_url)
       VALUES
-        ('BlueBite Burger House', 'Burgers', 4.9, 20, 0.50, 'Free Delivery', 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=900'),
-        ('Tokyo Soup & Noodles', 'Asian', 4.8, 25, 0.70, '20% OFF', 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=900'),
-        ('Napoli Blue Pizza', 'Pizza', 4.7, 30, 0.80, 'Combo Deal', 'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=900')
+        ('BlueBite Burger House', 'Burgers', 4.9, 20, 0.50, 'Free Delivery', NOW() + INTERVAL '2 hours', 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=900'),
+        ('Tokyo Soup & Noodles', 'Asian', 4.8, 25, 0.70, '20% OFF', NOW() + INTERVAL '4 hours', 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=900'),
+        ('Napoli Blue Pizza', 'Pizza', 4.7, 30, 0.80, 'Combo Deal', NULL, 'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=900')
       RETURNING id
     `);
     const cats = await pool.query("SELECT id, name FROM categories ORDER BY id");
@@ -112,11 +122,11 @@ async function initDB() {
     const pizzaCat = cats.rows.find((c) => c.name === "Pizza")?.id || null;
 
     await pool.query(
-      `INSERT INTO menu_items (restaurant_id, category_id, name, price, original_price, image_url) VALUES
-        ($1, $4, 'Double Blue Cheese Burger', 5.50, 6.90, 'https://images.unsplash.com/photo-1550547660-d9450f859349?w=600'),
-        ($1, $4, 'Crispy Golden Fries', 2.20, 2.80, 'https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=600'),
-        ($2, $5, 'Spicy Tonkotsu Ramen', 6.20, 7.50, 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=600'),
-        ($3, $6, 'Margherita Woodfire Pizza', 8.90, 10.50, 'https://images.unsplash.com/photo-1574071318508-1cdbab80d002?w=600')`,
+      `INSERT INTO menu_items (restaurant_id, category_id, name, price, original_price, prep_minutes, image_url) VALUES
+        ($1, $4, 'Double Blue Cheese Burger', 5.50, 6.90, 12, 'https://images.unsplash.com/photo-1550547660-d9450f859349?w=600'),
+        ($1, $4, 'Crispy Golden Fries', 2.20, 2.80, 8, 'https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=600'),
+        ($2, $5, 'Spicy Tonkotsu Ramen', 6.20, 7.50, 15, 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=600'),
+        ($3, $6, 'Margherita Woodfire Pizza', 8.90, 10.50, 18, 'https://images.unsplash.com/photo-1574071318508-1cdbab80d002?w=600')`,
       [r.rows[0].id, r.rows[1].id, r.rows[2].id, burgerCat, asianCat, pizzaCat]
     );
   }
@@ -178,7 +188,7 @@ app.delete("/api/categories/:id", async (req, res) => {
   res.json({ ok: true });
 });
 
-// បញ្ចូលមុខទំនិញថ្មី
+// បញ្ចូលមុខទំនិញថ្មី (រួមទាំង prepMinutes)
 app.post("/api/menu", async (req, res) => {
   const {
     restaurantId,
@@ -188,6 +198,7 @@ app.post("/api/menu", async (req, res) => {
     name,
     price,
     originalPrice,
+    prepMinutes = 15,
     imageUrl,
   } = req.body;
 
@@ -226,15 +237,17 @@ app.post("/api/menu", async (req, res) => {
       }
     }
 
+    const prep = Math.max(1, Number(prepMinutes) || 15);
     const { rows } = await client.query(
-      `INSERT INTO menu_items (restaurant_id, category_id, name, price, original_price, image_url)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+      `INSERT INTO menu_items (restaurant_id, category_id, name, price, original_price, prep_minutes, image_url)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
       [
         Number(restaurantId),
         finalCategoryId,
         name.trim(),
         Number(price),
         originalPrice ? Number(originalPrice) : null,
+        prep,
         (imageUrl || "").trim() || "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=600",
       ]
     );
@@ -287,19 +300,25 @@ app.delete("/api/menu/:id", async (req, res) => {
   }
 });
 
-// Restaurants CRUD
+// Restaurants CRUD (រួមទាំង etaMinutes និង promoHours)
 app.post("/api/restaurants", async (req, res) => {
-  const { name, cuisine, promoTag = "", imageUrl } = req.body;
+  const { name, cuisine, promoTag = "", promoHours = 0, etaMinutes = 25, imageUrl } = req.body;
   if (!name || !cuisine) {
     return res.status(400).json({ error: "Missing name or cuisine" });
   }
+  const hours = Math.max(0, Number(promoHours) || 0);
+  const eta = Math.max(5, Number(etaMinutes) || 25);
   const { rows } = await pool.query(
-    `INSERT INTO restaurants (name, cuisine, rating, eta_minutes, delivery_fee, promo_tag, image_url)
-     VALUES ($1, $2, 4.8, 25, 0.50, $3, $4) RETURNING *`,
+    `INSERT INTO restaurants (name, cuisine, rating, eta_minutes, delivery_fee, promo_tag, promo_expires_at, image_url)
+     VALUES ($1, $2, 4.8, $3, 0.50, $4,
+       CASE WHEN $5::int > 0 THEN NOW() + ($5::int * INTERVAL '1 hour') ELSE NULL END,
+       $6) RETURNING *`,
     [
       name.trim(),
       cuisine.trim(),
+      eta,
       promoTag.trim() || null,
+      hours,
       (imageUrl || "").trim() || "https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=900",
     ]
   );
@@ -321,7 +340,7 @@ app.delete("/api/restaurants/:id", async (req, res) => {
 // Cart
 app.get("/api/cart/:userId", async (req, res) => {
   const { rows } = await pool.query(
-    `SELECT c.menu_item_id, c.quantity, m.name, m.price, m.image_url
+    `SELECT c.menu_item_id, c.quantity, m.name, m.price, m.prep_minutes, m.image_url
      FROM cart_items c JOIN menu_items m ON m.id = c.menu_item_id
      WHERE c.user_id = $1 ORDER BY c.id`,
     [req.params.userId]
@@ -349,7 +368,7 @@ app.post("/api/orders", async (req, res) => {
   try {
     await client.query("BEGIN");
     const cart = await client.query(
-      `SELECT c.menu_item_id, c.quantity, m.name, m.price
+      `SELECT c.menu_item_id, c.quantity, m.name, m.price, m.prep_minutes
        FROM cart_items c JOIN menu_items m ON m.id = c.menu_item_id
        WHERE c.user_id = $1`,
       [userId]
@@ -359,9 +378,12 @@ app.post("/api/orders", async (req, res) => {
       return res.status(400).json({ error: "Cart empty" });
     }
     const total = cart.rows.reduce((s, r) => s + Number(r.price) * r.quantity, 0);
+    const maxPrep = Math.max(...cart.rows.map((r) => Number(r.prep_minutes) || 15));
+    const estimatedMinutes = maxPrep + 10;
+
     const orderRes = await client.query(
-      "INSERT INTO orders (user_id, total_amount, delivery_address) VALUES ($1, $2, $3) RETURNING *",
-      [userId, total.toFixed(2), deliveryAddress]
+      "INSERT INTO orders (user_id, total_amount, delivery_address, estimated_minutes) VALUES ($1, $2, $3, $4) RETURNING *",
+      [userId, total.toFixed(2), deliveryAddress, estimatedMinutes]
     );
     const order = orderRes.rows[0];
 
@@ -380,6 +402,7 @@ app.post("/api/orders", async (req, res) => {
       const text =
         `🔔 Order ថ្មី #${order.id}\n` +
         `📍 អាសយដ្ឋាន: ${order.delivery_address}\n` +
+        `⏱️ ប៉ាន់ស្មាន: ${order.estimated_minutes} នាទី\n` +
         `💵 សរុប: $${Number(order.total_amount).toFixed(2)}`;
       fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
         method: "POST",
@@ -425,14 +448,19 @@ app.get("/api/orders/:userId", async (req, res) => {
 
 app.patch("/api/orders/:id/status", async (req, res) => {
   const id = Number(req.params.id);
-  const { status } = req.body;
+  const { status, estimatedMinutes } = req.body;
   const allowed = ["CONFIRMED", "PREPARING", "DELIVERED", "CANCELLED"];
   if (!Number.isInteger(id) || !allowed.includes(status)) {
     return res.status(400).json({ error: "Invalid request" });
   }
+  const eta = estimatedMinutes ? Math.max(1, Number(estimatedMinutes)) : null;
   const { rows } = await pool.query(
-    "UPDATE orders SET status = $1 WHERE id = $2 RETURNING *",
-    [status, id]
+    `UPDATE orders
+     SET status = $1,
+         estimated_minutes = COALESCE($2, estimated_minutes),
+         accepted_at = CASE WHEN $1 = 'PREPARING' AND accepted_at IS NULL THEN NOW() ELSE accepted_at END
+     WHERE id = $3 RETURNING *`,
+    [status, eta, id]
   );
   res.json({ order: rows[0] });
 });
