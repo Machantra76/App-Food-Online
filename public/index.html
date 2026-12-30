@@ -14,9 +14,6 @@
       --bg-1: #0369a1;
       --bg-2: #0ea5e9;
       --surface: #eaf4ff;
-      --card: #ffffff;
-      --text: #0f172a;
-      --muted: #475569;
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body {
@@ -97,7 +94,7 @@
       </p>
       <div class="actions">
         <a class="btn btn-primary" href="/mobile.html">📱 បើក Mobile App</a>
-        <a class="btn btn-outline" href="/api/home" target="_blank">🔌 មើល Cloud API</a>
+        <a class="btn btn-outline" href="/admin.html">➕ បញ្ចូលទំនិញថ្មី</a>
       </div>
       <div class="status" id="apiStatus">កំពុងពិនិត្យការតភ្ជាប់ Neon DB...</div>
     </div>
@@ -111,12 +108,12 @@
     fetch("/api/home")
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((d) => {
-        const el = document.getElementById("apiStatus");
-        el.textContent = `✅ Connected: ${d.restaurants.length} ហាង • ${d.menu.length} មុខម្ហូប`;
+        document.getElementById("apiStatus").textContent =
+          `✅ Connected: ${d.restaurants.length} ហាង • ${d.menu.length} មុខម្ហូប`;
       })
       .catch(() => {
-        const el = document.getElementById("apiStatus");
-        el.textContent = "⚠️ សូមពិនិត្យ DATABASE_URL លើ Render";
+        document.getElementById("apiStatus").textContent =
+          "⚠️ សូមពិនិត្យ DATABASE_URL លើ Render";
       });
   </script>
 </body>
