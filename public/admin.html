@@ -10,9 +10,7 @@
       --card: #ffffff;
       --blue: #0284c7;
       --blue-dark: #0369a1;
-      --blue-soft: #e0f2fe;
       --text: #0f172a;
-      --muted: #64748b;
       --danger: #dc2626;
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
@@ -58,6 +56,26 @@
     }
     input:focus, select:focus { border-color: var(--blue); background: #fff; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .file-row { display: flex; gap: 8px; align-items: center; }
+    .file-btn {
+      padding: 11px 12px;
+      border-radius: 12px;
+      border: 1.5px solid var(--blue);
+      background: #e0f2fe;
+      color: var(--blue-dark);
+      font-weight: 700;
+      font-size: 13px;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .preview-img {
+      display: none;
+      width: 100%;
+      max-height: 170px;
+      object-fit: cover;
+      border-radius: 12px;
+      margin-top: 8px;
+    }
     .btn {
       width: 100%;
       margin-top: 14px;
@@ -119,8 +137,13 @@
           </div>
         </div>
 
-        <label>Link រូបភាព (Image URL)</label>
-        <input id="itemImg" type="url" placeholder="https://images.unsplash.com/..." />
+        <label>រូបភាពមុខម្ហូប (Image URL ឬ Choose File)</label>
+        <div class="file-row">
+          <input id="itemImg" type="text" placeholder="https://... ឬ ជ្រើសរើសរូបភាព" style="flex:1;" />
+          <input id="itemFile" type="file" accept="image/*" style="display:none;" onchange="handleImageFile(this, 'itemImg', 'itemPreview')" />
+          <button type="button" class="file-btn" onclick="document.getElementById('itemFile').click()">📁 Choose File</button>
+        </div>
+        <img id="itemPreview" class="preview-img" src="" alt="Preview" />
 
         <button class="btn" type="submit">រក្សាទុកទៅ Neon Cloud DB</button>
       </form>
@@ -144,8 +167,13 @@
           </div>
         </div>
 
-        <label>Link រូបភាពហាង (Image URL)</label>
-        <input id="restImg" type="url" placeholder="https://images.unsplash.com/..." />
+        <label>រូបភាពហាង (Image URL ឬ Choose File)</label>
+        <div class="file-row">
+          <input id="restImg" type="text" placeholder="https://... ឬ ជ្រើសរើសរូបភាព" style="flex:1;" />
+          <input id="restFile" type="file" accept="image/*" style="display:none;" onchange="handleImageFile(this, 'restImg', 'restPreview')" />
+          <button type="button" class="file-btn" onclick="document.getElementById('restFile').click()">📁 Choose File</button>
+        </div>
+        <img id="restPreview" class="preview-img" src="" alt="Preview" />
 
         <button class="btn" type="submit">បង្កើតហាងថ្មី</button>
       </form>
@@ -166,6 +194,36 @@
       el.textContent = msg;
       el.style.display = "block";
       setTimeout(() => { el.style.display = "none"; }, 2600);
+    }
+
+    function handleImageFile(input, targetInputId, previewId) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxWidth = 800;
+          const scale = Math.min(1, maxWidth / img.width);
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
+          document.getElementById(targetInputId).value = dataUrl;
+
+          const preview = document.getElementById(previewId);
+          preview.src = dataUrl;
+          preview.style.display = "block";
+          showToast("📷 បានជ្រើសរើសរូបភាពរួចរាល់");
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
     }
 
     async function loadData() {
@@ -208,10 +266,11 @@
       });
       if (res.ok) {
         e.target.reset();
+        document.getElementById("itemPreview").style.display = "none";
         showToast("✅ បានបញ្ចូលមុខទំនិញថ្មីរួចរាល់!");
         loadData();
       } else {
-        showToast("⚠️ បញ្ចូលមិនបានជោគជ័យ សូមពិនិត្យ server.js");
+        showToast("⚠️ បញ្ចូលមិនបានជោគជ័យ");
       }
     }
 
@@ -230,6 +289,7 @@
       });
       if (res.ok) {
         e.target.reset();
+        document.getElementById("restPreview").style.display = "none";
         showToast("✅ បានបង្កើតហាងថ្មីរួចរាល់!");
         loadData();
       }
