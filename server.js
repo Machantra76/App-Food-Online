@@ -295,7 +295,7 @@ app.delete("/api/menu/:id", async (req, res) => {
   }
 });
 
-// Restaurants CRUD (promoExpiresAt ISO timestamp ពិតប្រាកដ)
+// Restaurants CRUD
 app.post("/api/restaurants", async (req, res) => {
   const { name, cuisine, promoTag = "", promoExpiresAt = null, etaMinutes = 25, imageUrl } = req.body;
   if (!name || !cuisine) {
