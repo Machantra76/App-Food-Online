@@ -69,8 +69,9 @@
       display: flex; justify-content: space-around; padding: 10px 0;
       border-top: 1px solid #dbeafe; z-index: 20;
     }
-    .nav button {
-      background: none; border: none; color: var(--muted); font-weight: 600; font-size: 12px; cursor: pointer;
+    .nav button, .nav a {
+      background: none; border: none; color: var(--muted); font-weight: 600;
+      font-size: 12px; cursor: pointer; text-decoration: none;
     }
     .nav button.active { color: var(--blue); }
     .btn-primary {
@@ -87,7 +88,7 @@
         <div style="font-size:11px; opacity:.85;">ដឹកជញ្ជូនទៅកាន់</div>
         <div style="font-weight:700; font-size:15px;">📍 Phnom Penh • AI Smart</div>
       </div>
-      <span style="background:rgba(255,255,255,.2); padding:6px 10px; border-radius:12px; font-size:12px;">PRO</span>
+      <a href="/admin.html" style="background:rgba(255,255,255,.22); color:#fff; text-decoration:none; padding:6px 10px; border-radius:12px; font-size:12px; font-weight:700;">+ Admin</a>
     </div>
     <input id="searchInput" class="search-box" placeholder="ស្វែងរកហាង ឬ មុខម្ហូប..." oninput="loadHome(this.value)" />
   </div>
@@ -134,6 +135,7 @@
     <button id="nav-home" class="active" onclick="switchTab('home')">🏠 Food</button>
     <button id="nav-cart" onclick="switchTab('cart')">🛒 Cart (<span id="cartBadge">0</span>)</button>
     <button id="nav-orders" onclick="switchTab('orders')">📦 Orders</button>
+    <a href="/admin.html">➕ Add</a>
   </div>
 
   <script>
