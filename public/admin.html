@@ -52,7 +52,7 @@
       <div id="adminOrders">កំពុងរង់ចាំ Order...</div>
     </div>
 
-    <!-- FORM 1: បញ្ចូលមុខម្ហូបថ្មី + Category + រយៈពេល -->
+    <!-- FORM 1: មុខម្ហូបថ្មី + Category -->
     <div class="card">
       <h2>🍔 បញ្ចូលមុខម្ហូប / ទំនិញថ្មី</h2>
       <form id="menuForm" onsubmit="addMenuItem(event)">
@@ -110,7 +110,7 @@
       </form>
     </div>
 
-    <!-- FORM 2: បន្ថែម Category -->
+    <!-- FORM 2: Category -->
     <div class="card">
       <h2>🗂️ បន្ថែម Category ថ្មី</h2>
       <form id="catForm" onsubmit="addCategory(event)">
@@ -129,7 +129,7 @@
       </form>
     </div>
 
-    <!-- FORM 3: បញ្ចូលហាងថ្មី + រយៈពេលប្រូម៉ូសិន -->
+    <!-- FORM 3: ហាងថ្មី + ម៉ោងផុតកំណត់ប្រូម៉ូសិនពិតប្រាកដ -->
     <div class="card">
       <h2>🏪 បន្ថែមហាងថ្មី</h2>
       <form id="restForm" onsubmit="addRestaurant(event)">
@@ -153,8 +153,8 @@
             <input id="restEta" type="number" min="5" value="25" required />
           </div>
           <div>
-            <label>ប្រូម៉ូសិនផុតក្នុង (ម៉ោង)</label>
-            <input id="restPromoHours" type="number" min="0" value="0" placeholder="0 = គ្មាន" />
+            <label>កាលបរិច្ឆេទ/ម៉ោងផុតប្រូម៉ូសិន</label>
+            <input id="restPromoExpires" type="datetime-local" />
           </div>
         </div>
 
@@ -269,7 +269,11 @@
                 </select>
               </div>
             </div>
-            <div style="font-size:12px; color:#475569;">📍 ${o.delivery_address} • ⏱️ ${o.estimated_minutes || 25} នាទី</div>
+            <div style="font-size:12px; color:#475569;">
+              📍 ${o.delivery_address} • ⏱️ ${o.estimated_minutes || 25} នាទី
+              ${o.accepted_at ? ` • ទទួល: ${new Date(o.accepted_at).toLocaleTimeString()}` : ""}
+              ${o.delivered_at ? ` • ដឹកដល់: ${new Date(o.delivered_at).toLocaleTimeString()}` : ""}
+            </div>
             <div style="font-size:12px; color:#0369a1;">
               ${(o.items || []).map(i => `${i.name} x${i.quantity}`).join(", ")}
             </div>
@@ -397,6 +401,7 @@
 
     async function addRestaurant(e) {
       e.preventDefault();
+      const expiresVal = document.getElementById("restPromoExpires").value;
       const res = await fetch("/api/restaurants", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -405,7 +410,7 @@
           cuisine: document.getElementById("restCuisine").value,
           promoTag: document.getElementById("restPromo").value,
           etaMinutes: document.getElementById("restEta").value,
-          promoHours: document.getElementById("restPromoHours").value,
+          promoExpiresAt: expiresVal ? new Date(expiresVal).toISOString() : null,
           imageUrl: document.getElementById("restImg").value
         })
       });
