@@ -69,6 +69,7 @@ async function initDB() {
       status VARCHAR(30) DEFAULT 'CONFIRMED',
       estimated_minutes INT DEFAULT 25,
       accepted_at TIMESTAMPTZ,
+      delivered_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
     CREATE TABLE IF NOT EXISTS order_items (
@@ -81,7 +82,6 @@ async function initDB() {
     );
   `);
 
-  // Migration ស្វ័យប្រវត្តិសម្រាប់ Database ចាស់លើ Neon
   await pool.query(`
     ALTER TABLE menu_items
       ADD COLUMN IF NOT EXISTS category_id INT REFERENCES categories(id) ON DELETE SET NULL,
@@ -90,7 +90,8 @@ async function initDB() {
       ADD COLUMN IF NOT EXISTS promo_expires_at TIMESTAMPTZ;
     ALTER TABLE orders
       ADD COLUMN IF NOT EXISTS estimated_minutes INT DEFAULT 25,
-      ADD COLUMN IF NOT EXISTS accepted_at TIMESTAMPTZ;
+      ADD COLUMN IF NOT EXISTS accepted_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMPTZ;
   `);
 
   const catCount = await pool.query("SELECT COUNT(*) FROM categories");
@@ -132,7 +133,6 @@ async function initDB() {
   }
 }
 
-// ទាញទិន្នន័យ Categories, ហាង និងមុខម្ហូប
 app.get("/api/home", async (req, res) => {
   const q = (req.query.q || "").trim();
   const [categories, restaurants, menu] = await Promise.all([
@@ -181,14 +181,12 @@ app.post("/api/categories", async (req, res) => {
 
 app.delete("/api/categories/:id", async (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
-    return res.status(400).json({ error: "Invalid category id" });
-  }
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid category id" });
   await pool.query("DELETE FROM categories WHERE id = $1", [id]);
   res.json({ ok: true });
 });
 
-// បញ្ចូលមុខទំនិញថ្មី (រួមទាំង prepMinutes)
+// Menu CRUD
 app.post("/api/menu", async (req, res) => {
   const {
     restaurantId,
@@ -262,12 +260,9 @@ app.post("/api/menu", async (req, res) => {
   }
 });
 
-// លុបមុខទំនិញ + លុប Category របស់វាផងដែរ (បើគ្មានមុខទំនិញផ្សេងប្រើ)
 app.delete("/api/menu/:id", async (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
-    return res.status(400).json({ error: "Invalid menu id" });
-  }
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid menu id" });
 
   const client = await pool.connect();
   try {
@@ -300,25 +295,29 @@ app.delete("/api/menu/:id", async (req, res) => {
   }
 });
 
-// Restaurants CRUD (រួមទាំង etaMinutes និង promoHours)
+// Restaurants CRUD (promoExpiresAt ISO timestamp ពិតប្រាកដ)
 app.post("/api/restaurants", async (req, res) => {
-  const { name, cuisine, promoTag = "", promoHours = 0, etaMinutes = 25, imageUrl } = req.body;
+  const { name, cuisine, promoTag = "", promoExpiresAt = null, etaMinutes = 25, imageUrl } = req.body;
   if (!name || !cuisine) {
     return res.status(400).json({ error: "Missing name or cuisine" });
   }
-  const hours = Math.max(0, Number(promoHours) || 0);
   const eta = Math.max(5, Number(etaMinutes) || 25);
+  let expiresIso = null;
+  if (promoExpiresAt) {
+    const parsed = new Date(promoExpiresAt);
+    if (!Number.isNaN(parsed.getTime())) {
+      expiresIso = parsed.toISOString();
+    }
+  }
   const { rows } = await pool.query(
     `INSERT INTO restaurants (name, cuisine, rating, eta_minutes, delivery_fee, promo_tag, promo_expires_at, image_url)
-     VALUES ($1, $2, 4.8, $3, 0.50, $4,
-       CASE WHEN $5::int > 0 THEN NOW() + ($5::int * INTERVAL '1 hour') ELSE NULL END,
-       $6) RETURNING *`,
+     VALUES ($1, $2, 4.8, $3, 0.50, $4, $5, $6) RETURNING *`,
     [
       name.trim(),
       cuisine.trim(),
       eta,
       promoTag.trim() || null,
-      hours,
+      expiresIso,
       (imageUrl || "").trim() || "https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=900",
     ]
   );
@@ -327,13 +326,9 @@ app.post("/api/restaurants", async (req, res) => {
 
 app.delete("/api/restaurants/:id", async (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
-    return res.status(400).json({ error: "Invalid restaurant id" });
-  }
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid restaurant id" });
   const result = await pool.query("DELETE FROM restaurants WHERE id = $1 RETURNING id", [id]);
-  if (!result.rowCount) {
-    return res.status(404).json({ error: "Restaurant not found" });
-  }
+  if (!result.rowCount) return res.status(404).json({ error: "Restaurant not found" });
   res.json({ ok: true, deletedId: result.rows[0].id });
 });
 
@@ -458,7 +453,14 @@ app.patch("/api/orders/:id/status", async (req, res) => {
     `UPDATE orders
      SET status = $1,
          estimated_minutes = COALESCE($2, estimated_minutes),
-         accepted_at = CASE WHEN $1 = 'PREPARING' AND accepted_at IS NULL THEN NOW() ELSE accepted_at END
+         accepted_at = CASE
+           WHEN $1 = 'PREPARING' AND accepted_at IS NULL THEN NOW()
+           ELSE accepted_at
+         END,
+         delivered_at = CASE
+           WHEN $1 = 'DELIVERED' THEN NOW()
+           ELSE delivered_at
+         END
      WHERE id = $3 RETURNING *`,
     [status, eta, id]
   );
