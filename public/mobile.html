@@ -52,7 +52,7 @@
     <div class="banner">
       <div>
         <div style="font-weight:800; font-size:16px; line-height:1.4;">បញ្ចុះតម្លៃ 20% ថ្ងៃនេះ!</div>
-        <div style="font-size:12px; opacity:.92;">Cloud DB Sync • គ្មាន localStorage</div>
+        <div style="font-size:12px; opacity:.92;">Live Timer • Neon Cloud DB</div>
       </div>
       <div style="font-size:28px;">🍔</div>
     </div>
@@ -72,7 +72,7 @@
   </div>
 
   <div id="tab-orders" class="hidden" style="padding:14px;">
-    <div class="section-title" style="margin:0 0 12px;">ប្រវត្តិការកុម្ម៉ង់</div>
+    <div class="section-title" style="margin:0 0 12px;">ប្រវត្តិការកុម្ម៉ង់ (Live Time)</div>
     <div id="orderList"></div>
   </div>
 
@@ -84,15 +84,48 @@
 
   <script>
     const USER_ID = 1;
+    let latestRestaurants = [];
+    let latestOrders = [];
 
-    function formatRemaining(expiresAt) {
-      if (!expiresAt) return "";
-      const diff = new Date(expiresAt).getTime() - Date.now();
-      if (diff <= 0) return "";
-      const mins = Math.floor(diff / 60000);
-      const hrs = Math.floor(mins / 60);
-      const remMins = mins % 60;
-      return hrs > 0 ? `⏳ ផុតក្នុង ${hrs}ម៉ ${remMins}នា` : `⏳ ផុតក្នុង ${remMins}នាទី`;
+    function formatHMS(ms) {
+      const totalSec = Math.max(0, Math.floor(ms / 1000));
+      const h = Math.floor(totalSec / 3600);
+      const m = Math.floor((totalSec % 3600) / 60);
+      const s = totalSec % 60;
+      const pad = n => String(n).padStart(2, "0");
+      return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+    }
+
+    function renderLiveTimers() {
+      document.querySelectorAll("[data-promo-expires]").forEach(el => {
+        const exp = el.getAttribute("data-promo-expires");
+        if (!exp) return;
+        const diff = new Date(exp).getTime() - Date.now();
+        el.textContent = diff > 0 ? `⏳ ផុតក្នុង ${formatHMS(diff)}` : "ផុតកំណត់";
+      });
+
+      document.querySelectorAll("[data-order-eta]").forEach(el => {
+        const status = el.getAttribute("data-order-status");
+        const acceptedAt = el.getAttribute("data-accepted-at");
+        const etaMins = Number(el.getAttribute("data-order-eta") || 25);
+        if (status === "DELIVERED") {
+          el.textContent = "✅ បានដឹកជញ្ជូនរួចរាល់";
+          return;
+        }
+        if (status === "CANCELLED") {
+          el.textContent = "❌ បានបោះបង់";
+          return;
+        }
+        if (!acceptedAt) {
+          el.textContent = `⏱️ រង់ចាំបញ្ជាក់ (~${etaMins} នាទី)`;
+          return;
+        }
+        const target = new Date(acceptedAt).getTime() + etaMins * 60000;
+        const diff = target - Date.now();
+        el.textContent = diff > 0
+          ? `⏳ នៅសល់ ${formatHMS(diff)}`
+          : "⚠️ ហួសម៉ោងប៉ាន់ស្មាន";
+      });
     }
 
     function switchTab(name) {
@@ -107,6 +140,7 @@
     async function loadHome(q = "") {
       const res = await fetch("/api/home?q=" + encodeURIComponent(q));
       const data = await res.json();
+      latestRestaurants = data.restaurants || [];
 
       const cats = data.categories || [];
       document.getElementById("catList").innerHTML =
@@ -126,30 +160,29 @@
           <img src="${m.image_url}" alt="${m.name}" />
           <button class="add-btn" onclick="addCart(${m.id})">+</button>
           <div style="font-weight:700; font-size:13px; margin-top:8px; line-height:1.4;">${m.name}</div>
-          <div class="num" style="color:#64748b; font-size:11px;">⏱️ ${m.prep_minutes || 15} នាទី</div>
+          <div class="num" style="color:#64748b; font-size:11px;">⏱️ រៀបចំ ~${m.prep_minutes || 15} នាទី</div>
           <div class="num" style="color:#0284c7; font-weight:800; font-size:14px;">$${Number(m.price).toFixed(2)}</div>
         </div>
       `).join("");
 
-      document.getElementById("restList").innerHTML = data.restaurants.map(r => {
-        const left = formatRemaining(r.promo_expires_at);
-        return `
-          <div class="card">
-            <img src="${r.image_url}" alt="${r.name}" />
-            <div class="card-body">
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <strong style="font-size:15px; font-weight:700;">${r.name}</strong>
-                <span class="num" style="color:#0284c7; font-weight:700;">⭐ ${r.rating}</span>
-              </div>
-              <div class="num" style="color:#64748b; font-size:12px; margin:4px 0 8px;">
-                ${r.cuisine} • ${r.eta_minutes} នាទី • ដឹក $${Number(r.delivery_fee).toFixed(2)}
-              </div>
-              ${r.promo_tag ? `<span class="badge">${r.promo_tag}</span>` : ""}
-              ${left ? `<span class="timer-badge num">${left}</span>` : ""}
+      document.getElementById("restList").innerHTML = latestRestaurants.map(r => `
+        <div class="card">
+          <img src="${r.image_url}" alt="${r.name}" />
+          <div class="card-body">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong style="font-size:15px; font-weight:700;">${r.name}</strong>
+              <span class="num" style="color:#0284c7; font-weight:700;">⭐ ${r.rating}</span>
             </div>
+            <div class="num" style="color:#64748b; font-size:12px; margin:4px 0 8px;">
+              ${r.cuisine} • ${r.eta_minutes} នាទី • ដឹក $${Number(r.delivery_fee).toFixed(2)}
+            </div>
+            ${r.promo_tag ? `<span class="badge">${r.promo_tag}</span>` : ""}
+            ${r.promo_expires_at ? `<span class="timer-badge num" data-promo-expires="${r.promo_expires_at}"></span>` : ""}
           </div>
-        `;
-      }).join("");
+        </div>
+      `).join("");
+
+      renderLiveTimers();
     }
 
     async function addCart(menuItemId, delta = 1) {
@@ -174,7 +207,7 @@
           <div class="card" style="margin:0 0 10px; padding:12px; display:flex; justify-content:space-between; align-items:center;">
             <div>
               <div style="font-weight:700;">${i.name}</div>
-              <div class="num" style="color:#0284c7; font-size:13px;">$${Number(i.price).toFixed(2)} x ${i.quantity} • ⏱️ ${i.prep_minutes || 15} នាទី</div>
+              <div class="num" style="color:#0284c7; font-size:13px;">$${Number(i.price).toFixed(2)} x ${i.quantity} • ⏱️ ~${i.prep_minutes || 15} នាទី</div>
             </div>
             <div>
               <button onclick="addCart(${i.menu_item_id}, -1)" style="padding:4px 10px;">-</button>
@@ -204,26 +237,34 @@
     async function loadOrders() {
       const res = await fetch("/api/orders/" + USER_ID);
       const { orders } = await res.json();
-      document.getElementById("orderList").innerHTML = orders.map(o => `
+      latestOrders = orders || [];
+
+      document.getElementById("orderList").innerHTML = latestOrders.map(o => `
         <div class="card" style="margin:0 0 10px; padding:12px;">
           <div style="display:flex; justify-content:space-between;">
             <strong class="num">Order #${o.id}</strong>
             <span class="badge">${o.status}</span>
           </div>
           <div style="font-size:13px; color:#475569; margin-top:6px;">📍 ${o.delivery_address}</div>
-          <div class="num" style="font-size:12px; color:#92400e; margin-top:4px;">⏱️ រយៈពេលប៉ាន់ស្មាន: ${o.estimated_minutes || 25} នាទី</div>
-          <div class="num" style="font-weight:800; color:#0284c7; margin-top:4px;">សរុប: $${Number(o.total_amount).toFixed(2)}</div>
+          <div class="timer-badge num" style="margin-left:0; margin-top:6px;"
+            data-order-status="${o.status}"
+            data-accepted-at="${o.accepted_at || ""}"
+            data-order-eta="${o.estimated_minutes || 25}"></div>
+          <div class="num" style="font-weight:800; color:#0284c7; margin-top:6px;">សរុប: $${Number(o.total_amount).toFixed(2)}</div>
         </div>
       `).join("");
+
+      renderLiveTimers();
     }
 
     loadHome();
     loadCart();
+    setInterval(renderLiveTimers, 1000);
     setInterval(() => {
-      if (!document.getElementById("tab-home").classList.contains("hidden")) {
-        loadHome(document.getElementById("searchInput").value);
+      if (!document.getElementById("tab-orders").classList.contains("hidden")) {
+        loadOrders();
       }
-    }, 60000);
+    }, 5000);
   </script>
 </body>
 </html>
