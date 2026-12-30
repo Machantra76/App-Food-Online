@@ -254,32 +254,58 @@
         lastOrderId = newestId;
       }
 
+      const etaOptions = [10, 15, 20, 25, 30, 40, 45, 50, 60];
+
       document.getElementById("orderCount").textContent = orders.length;
       document.getElementById("adminOrders").innerHTML = orders.length
-        ? orders.map(o => `
-          <div class="item-row" style="align-items:flex-start; flex-direction:column; gap:6px;">
-            <div style="width:100%; display:flex; justify-content:space-between; align-items:center; gap:8px;">
-              <strong>Order #${o.id} • $${Number(o.total_amount).toFixed(2)}</strong>
-              <div style="display:flex; gap:6px; align-items:center;">
-                <input id="eta-${o.id}" type="number" min="1" value="${o.estimated_minutes || 25}" style="width:68px; padding:5px 7px; font-size:12px;" title="នាទី" />
-                <select onchange="updateOrderStatus(${o.id}, this.value)" style="width:auto; padding:5px 8px; font-size:12px;">
-                  ${["CONFIRMED", "PREPARING", "DELIVERED", "CANCELLED"].map(st =>
-                    `<option value="${st}" ${o.status === st ? "selected" : ""}>${st}</option>`
-                  ).join("")}
-                </select>
+        ? orders.map(o => {
+          const currentEta = Number(o.estimated_minutes || 25);
+          const allOptions = etaOptions.includes(currentEta)
+            ? etaOptions
+            : [currentEta, ...etaOptions].sort((a, b) => a - b);
+
+          return `
+            <div class="item-row" style="align-items:flex-start; flex-direction:column; gap:6px;">
+              <div style="width:100%; display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+                <strong>Order #${o.id} • $${Number(o.total_amount).toFixed(2)}</strong>
+                <div style="display:flex; gap:6px; align-items:center;">
+                  <select id="eta-${o.id}" onchange="updateOrderEta(${o.id}, '${o.status}', this.value)" style="width:auto; padding:5px 8px; font-size:12px; font-weight:700; color:#0369a1; background:#e0f2fe; border-color:#7dd3fc;">
+                    ${allOptions.map(m =>
+                      `<option value="${m}" ${currentEta === m ? "selected" : ""}>⏱️ ${m} នាទី</option>`
+                    ).join("")}
+                  </select>
+                  <select onchange="updateOrderStatus(${o.id}, this.value)" style="width:auto; padding:5px 8px; font-size:12px;">
+                    ${["CONFIRMED", "PREPARING", "DELIVERED", "CANCELLED"].map(st =>
+                      `<option value="${st}" ${o.status === st ? "selected" : ""}>${st}</option>`
+                    ).join("")}
+                  </select>
+                </div>
+              </div>
+              <div style="font-size:12px; color:#475569;">
+                📍 ${o.delivery_address} • ⏱️ ${currentEta} នាទី
+                ${o.accepted_at ? ` • ទទួល: ${new Date(o.accepted_at).toLocaleTimeString()}` : ""}
+                ${o.delivered_at ? ` • ដឹកដល់: ${new Date(o.delivered_at).toLocaleTimeString()}` : ""}
+              </div>
+              <div style="font-size:12px; color:#0369a1;">
+                ${(o.items || []).map(i => `${i.name} x${i.quantity}`).join(", ")}
               </div>
             </div>
-            <div style="font-size:12px; color:#475569;">
-              📍 ${o.delivery_address} • ⏱️ ${o.estimated_minutes || 25} នាទី
-              ${o.accepted_at ? ` • ទទួល: ${new Date(o.accepted_at).toLocaleTimeString()}` : ""}
-              ${o.delivered_at ? ` • ដឹកដល់: ${new Date(o.delivered_at).toLocaleTimeString()}` : ""}
-            </div>
-            <div style="font-size:12px; color:#0369a1;">
-              ${(o.items || []).map(i => `${i.name} x${i.quantity}`).join(", ")}
-            </div>
-          </div>
-        `).join("")
+          `;
+        }).join("")
         : `<p style="color:#64748b; font-size:13px;">មិនទាន់មាន Order ទេ</p>`;
+    }
+
+    async function updateOrderEta(id, currentStatus, minutes) {
+      const nextStatus = currentStatus === "CONFIRMED" ? "PREPARING" : currentStatus;
+      const res = await fetch(`/api/orders/${id}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus, estimatedMinutes: Number(minutes) })
+      });
+      if (res.ok) {
+        showToast(`⏱️ Order #${id} កំណត់ ${minutes} នាទី (${nextStatus})`);
+        loadOrdersAdmin();
+      }
     }
 
     async function updateOrderStatus(id, status) {
