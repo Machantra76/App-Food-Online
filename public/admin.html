@@ -179,7 +179,13 @@
       </form>
     </div>
 
-    <!-- LIST: បញ្ជីមុខម្ហូបដែលមានស្រាប់ -->
+    <!-- LIST 1: ហាងអាហារណែនាំ -->
+    <div class="card">
+      <h2>🏪 ហាងអាហារណែនាំទាំងអស់ (<span id="restCount">0</span>)</h2>
+      <div id="restList">កំពុងទាញទិន្នន័យ...</div>
+    </div>
+
+    <!-- LIST 2: បញ្ជីមុខទំនិញ -->
     <div class="card">
       <h2>📋 មុខទំនិញទាំងអស់ក្នុង Cloud DB (<span id="menuCount">0</span>)</h2>
       <div id="menuList">កំពុងទាញទិន្នន័យ...</div>
@@ -231,9 +237,23 @@
       const data = await res.json();
 
       const sel = document.getElementById("restaurantSelect");
-      sel.innerHTML = data.restaurants
-        .map(r => `<option value="${r.id}">${r.name} (${r.cuisine})</option>`)
-        .join("");
+      sel.innerHTML = data.restaurants.length
+        ? data.restaurants.map(r => `<option value="${r.id}">${r.name} (${r.cuisine})</option>`).join("")
+        : `<option value="">សូមបង្កើតហាងជាមុន</option>`;
+
+      document.getElementById("restCount").textContent = data.restaurants.length;
+      document.getElementById("restList").innerHTML = data.restaurants.length
+        ? data.restaurants.map(r => `
+          <div class="item-row">
+            <img src="${r.image_url}" alt="${r.name}" />
+            <div style="flex:1;">
+              <div style="font-weight:700; font-size:14px;">${r.name}</div>
+              <div style="color:#64748b; font-size:12px;">${r.cuisine} • ⭐ ${r.rating}</div>
+            </div>
+            <button class="del-btn" onclick="deleteRestaurant(${r.id})">លុប</button>
+          </div>
+        `).join("")
+        : `<p style="color:#64748b; font-size:13px;">មិនទាន់មានហាងអាហារណែនាំទេ</p>`;
 
       document.getElementById("menuCount").textContent = data.menu.length;
       document.getElementById("menuList").innerHTML = data.menu.length
@@ -252,8 +272,13 @@
 
     async function addMenuItem(e) {
       e.preventDefault();
+      const restaurantId = document.getElementById("restaurantSelect").value;
+      if (!restaurantId) {
+        showToast("⚠️ សូមបង្កើតហាងជាមុនសិន");
+        return;
+      }
       const body = {
-        restaurantId: document.getElementById("restaurantSelect").value,
+        restaurantId,
         name: document.getElementById("itemName").value,
         price: document.getElementById("itemPrice").value,
         originalPrice: document.getElementById("itemOrigPrice").value,
@@ -292,6 +317,17 @@
         document.getElementById("restPreview").style.display = "none";
         showToast("✅ បានបង្កើតហាងថ្មីរួចរាល់!");
         loadData();
+      }
+    }
+
+    async function deleteRestaurant(id) {
+      if (!confirm("តើអ្នកពិតជាចង់លុបហាងអាហារណែនាំនេះ និងមុខម្ហូបរបស់វាមែនទេ?")) return;
+      const res = await fetch("/api/restaurants/" + id, { method: "DELETE" });
+      if (res.ok) {
+        showToast("🗑️ បានលុបហាងរួចរាល់");
+        loadData();
+      } else {
+        showToast("⚠️ លុបហាងមិនបានជោគជ័យ");
       }
     }
 
