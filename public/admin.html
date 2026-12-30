@@ -8,105 +8,28 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <style>
-    :root {
-      --bg: #eaf4ff;
-      --card: #ffffff;
-      --blue: #0284c7;
-      --blue-dark: #0369a1;
-      --text: #0f172a;
-      --danger: #dc2626;
-    }
+    :root { --bg: #eaf4ff; --card: #ffffff; --blue: #0284c7; --blue-dark: #0369a1; --text: #0f172a; --danger: #dc2626; }
     * { box-sizing: border-box; font-family: "Plus Jakarta Sans", "Noto Sans Khmer", system-ui, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 40px; }
-    .header {
-      background: linear-gradient(135deg, var(--blue-dark), var(--blue));
-      color: #fff;
-      padding: 16px;
-      border-bottom-left-radius: 22px;
-      border-bottom-right-radius: 22px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      position: sticky; top: 0; z-index: 10;
-    }
-    .header a {
-      background: rgba(255,255,255,0.2);
-      color: #fff;
-      text-decoration: none;
-      padding: 7px 12px;
-      border-radius: 12px;
-      font-size: 13px;
-      font-weight: 700;
-    }
+    .header { background: linear-gradient(135deg, var(--blue-dark), var(--blue)); color: #fff; padding: 16px; border-bottom-left-radius: 22px; border-bottom-right-radius: 22px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 10; }
+    .header a { background: rgba(255,255,255,0.2); color: #fff; text-decoration: none; padding: 7px 12px; border-radius: 12px; font-size: 13px; font-weight: 700; }
     .container { max-width: 540px; margin: 0 auto; padding: 14px; }
-    .card {
-      background: var(--card);
-      border-radius: 18px;
-      padding: 16px;
-      margin-bottom: 16px;
-      box-shadow: 0 4px 14px rgba(2, 132, 199, 0.1);
-    }
+    .card { background: var(--card); border-radius: 18px; padding: 16px; margin-bottom: 16px; box-shadow: 0 4px 14px rgba(2,132,199,0.1); }
     h2 { margin: 0 0 12px; font-size: 17px; color: var(--blue-dark); }
     label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 5px; color: var(--text); }
-    input, select {
-      width: 100%;
-      padding: 11px 12px;
-      border-radius: 12px;
-      border: 1.5px solid #cbd5e1;
-      font-size: 14px;
-      outline: none;
-      background: #f8fafc;
-    }
+    input, select { width: 100%; padding: 11px 12px; border-radius: 12px; border: 1.5px solid #cbd5e1; font-size: 14px; outline: none; background: #f8fafc; }
     input:focus, select:focus { border-color: var(--blue); background: #fff; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .file-row { display: flex; gap: 8px; align-items: center; }
-    .file-btn {
-      padding: 11px 12px;
-      border-radius: 12px;
-      border: 1.5px solid var(--blue);
-      background: #e0f2fe;
-      color: var(--blue-dark);
-      font-weight: 700;
-      font-size: 13px;
-      white-space: nowrap;
-      cursor: pointer;
-    }
-    .preview-img {
-      display: none;
-      width: 100%;
-      max-height: 170px;
-      object-fit: cover;
-      border-radius: 12px;
-      margin-top: 8px;
-    }
-    .btn {
-      width: 100%;
-      margin-top: 14px;
-      padding: 13px;
-      border: none;
-      border-radius: 14px;
-      background: var(--blue);
-      color: #fff;
-      font-size: 15px;
-      font-weight: 700;
-      cursor: pointer;
-    }
+    .file-btn { padding: 11px 12px; border-radius: 12px; border: 1.5px solid var(--blue); background: #e0f2fe; color: var(--blue-dark); font-weight: 700; font-size: 13px; white-space: nowrap; cursor: pointer; }
+    .preview-img { display: none; width: 100%; max-height: 170px; object-fit: cover; border-radius: 12px; margin-top: 8px; }
+    .btn { width: 100%; margin-top: 14px; padding: 13px; border: none; border-radius: 14px; background: var(--blue); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
     .btn:active { background: var(--blue-dark); }
-    .toast {
-      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
-      background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 999px;
-      font-size: 13px; font-weight: 600; display: none; z-index: 50;
-    }
-    .item-row {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 10px 0; border-bottom: 1px solid #e2e8f0; gap: 10px;
-    }
+    .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 999px; font-size: 13px; font-weight: 600; display: none; z-index: 50; }
+    .item-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #e2e8f0; gap: 10px; }
     .item-row:last-child { border-bottom: none; }
     .item-row img { width: 52px; height: 52px; border-radius: 12px; object-fit: cover; }
-    .del-btn {
-      background: #fee2e2; color: var(--danger); border: none;
-      padding: 7px 11px; border-radius: 10px; font-weight: 700; font-size: 12px; cursor: pointer;
-    }
+    .del-btn { background: #fee2e2; color: var(--danger); border: none; padding: 7px 11px; border-radius: 10px; font-weight: 700; font-size: 12px; cursor: pointer; }
     .hint { font-size: 11px; color: #64748b; margin-top: 4px; }
   </style>
 </head>
@@ -129,7 +52,7 @@
       <div id="adminOrders">កំពុងរង់ចាំ Order...</div>
     </div>
 
-    <!-- FORM 1: បញ្ចូលមុខម្ហូបថ្មី + Category -->
+    <!-- FORM 1: បញ្ចូលមុខម្ហូបថ្មី + Category + រយៈពេល -->
     <div class="card">
       <h2>🍔 បញ្ចូលមុខម្ហូប / ទំនិញថ្មី</h2>
       <form id="menuForm" onsubmit="addMenuItem(event)">
@@ -172,6 +95,9 @@
           </div>
         </div>
 
+        <label>រយៈពេលរៀបចំ (នាទី)</label>
+        <input id="itemPrep" type="number" min="1" value="15" required />
+
         <label>រូបភាពមុខម្ហូប (Image URL ឬ Choose File)</label>
         <div class="file-row">
           <input id="itemImg" type="text" placeholder="https://... ឬ ជ្រើសរើសរូបភាព" style="flex:1;" />
@@ -184,7 +110,7 @@
       </form>
     </div>
 
-    <!-- FORM 2: បន្ថែម Category ដាច់ដោយឡែក -->
+    <!-- FORM 2: បន្ថែម Category -->
     <div class="card">
       <h2>🗂️ បន្ថែម Category ថ្មី</h2>
       <form id="catForm" onsubmit="addCategory(event)">
@@ -203,7 +129,7 @@
       </form>
     </div>
 
-    <!-- FORM 3: បញ្ចូលហាងថ្មី -->
+    <!-- FORM 3: បញ្ចូលហាងថ្មី + រយៈពេលប្រូម៉ូសិន -->
     <div class="card">
       <h2>🏪 បន្ថែមហាងថ្មី</h2>
       <form id="restForm" onsubmit="addRestaurant(event)">
@@ -221,6 +147,17 @@
           </div>
         </div>
 
+        <div class="row">
+          <div>
+            <label>រយៈពេលដឹក (នាទី)</label>
+            <input id="restEta" type="number" min="5" value="25" required />
+          </div>
+          <div>
+            <label>ប្រូម៉ូសិនផុតក្នុង (ម៉ោង)</label>
+            <input id="restPromoHours" type="number" min="0" value="0" placeholder="0 = គ្មាន" />
+          </div>
+        </div>
+
         <label>រូបភាពហាង (Image URL ឬ Choose File)</label>
         <div class="file-row">
           <input id="restImg" type="text" placeholder="https://... ឬ ជ្រើសរើសរូបភាព" style="flex:1;" />
@@ -233,19 +170,17 @@
       </form>
     </div>
 
-    <!-- LIST 1: Categories -->
+    <!-- LISTS -->
     <div class="card">
       <h2>🗂️ Categories ទាំងអស់ (<span id="catCount">0</span>)</h2>
       <div id="catList">កំពុងទាញទិន្នន័យ...</div>
     </div>
 
-    <!-- LIST 2: ហាងអាហារណែនាំ -->
     <div class="card">
       <h2>🏪 ហាងអាហារណែនាំទាំងអស់ (<span id="restCount">0</span>)</h2>
       <div id="restList">កំពុងទាញទិន្នន័យ...</div>
     </div>
 
-    <!-- LIST 3: បញ្ជីមុខទំនិញ -->
     <div class="card">
       <h2>📋 មុខទំនិញទាំងអស់ក្នុង Cloud DB (<span id="menuCount">0</span>)</h2>
       <div id="menuList">កំពុងទាញទិន្នន័យ...</div>
@@ -282,7 +217,6 @@
     function handleImageFile(input, targetInputId, previewId) {
       const file = input.files && input.files[0];
       if (!file) return;
-
       const reader = new FileReader();
       reader.onload = () => {
         const img = new Image();
@@ -292,13 +226,10 @@
           const canvas = document.createElement("canvas");
           canvas.width = Math.round(img.width * scale);
           canvas.height = Math.round(img.height * scale);
-
           const ctx = canvas.getContext("2d");
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
           const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
           document.getElementById(targetInputId).value = dataUrl;
-
           const preview = document.getElementById(previewId);
           preview.src = dataUrl;
           preview.style.display = "block";
@@ -327,15 +258,18 @@
       document.getElementById("adminOrders").innerHTML = orders.length
         ? orders.map(o => `
           <div class="item-row" style="align-items:flex-start; flex-direction:column; gap:6px;">
-            <div style="width:100%; display:flex; justify-content:space-between; align-items:center;">
+            <div style="width:100%; display:flex; justify-content:space-between; align-items:center; gap:8px;">
               <strong>Order #${o.id} • $${Number(o.total_amount).toFixed(2)}</strong>
-              <select onchange="updateOrderStatus(${o.id}, this.value)" style="width:auto; padding:5px 8px; font-size:12px;">
-                ${["CONFIRMED", "PREPARING", "DELIVERED", "CANCELLED"].map(st =>
-                  `<option value="${st}" ${o.status === st ? "selected" : ""}>${st}</option>`
-                ).join("")}
-              </select>
+              <div style="display:flex; gap:6px; align-items:center;">
+                <input id="eta-${o.id}" type="number" min="1" value="${o.estimated_minutes || 25}" style="width:68px; padding:5px 7px; font-size:12px;" title="នាទី" />
+                <select onchange="updateOrderStatus(${o.id}, this.value)" style="width:auto; padding:5px 8px; font-size:12px;">
+                  ${["CONFIRMED", "PREPARING", "DELIVERED", "CANCELLED"].map(st =>
+                    `<option value="${st}" ${o.status === st ? "selected" : ""}>${st}</option>`
+                  ).join("")}
+                </select>
+              </div>
             </div>
-            <div style="font-size:12px; color:#475569;">📍 ${o.delivery_address}</div>
+            <div style="font-size:12px; color:#475569;">📍 ${o.delivery_address} • ⏱️ ${o.estimated_minutes || 25} នាទី</div>
             <div style="font-size:12px; color:#0369a1;">
               ${(o.items || []).map(i => `${i.name} x${i.quantity}`).join(", ")}
             </div>
@@ -345,13 +279,14 @@
     }
 
     async function updateOrderStatus(id, status) {
+      const estimatedMinutes = Number(document.getElementById(`eta-${id}`)?.value || 25);
       const res = await fetch(`/api/orders/${id}/status`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status })
+        body: JSON.stringify({ status, estimatedMinutes })
       });
       if (res.ok) {
-        showToast(`✅ Order #${id} -> ${status}`);
+        showToast(`✅ Order #${id} -> ${status} (${estimatedMinutes} នាទី)`);
         loadOrdersAdmin();
       }
     }
@@ -376,9 +311,7 @@
         ? cats.map(c => `
           <div class="item-row">
             <img src="${c.image_url}" alt="${c.name}" />
-            <div style="flex:1;">
-              <div style="font-weight:700; font-size:14px;">${c.name}</div>
-            </div>
+            <div style="flex:1;"><div style="font-weight:700; font-size:14px;">${c.name}</div></div>
             <button class="del-btn" onclick="deleteCategory(${c.id})">លុប</button>
           </div>
         `).join("")
@@ -391,7 +324,7 @@
             <img src="${r.image_url}" alt="${r.name}" />
             <div style="flex:1;">
               <div style="font-weight:700; font-size:14px;">${r.name}</div>
-              <div style="color:#64748b; font-size:12px;">${r.cuisine} • ⭐ ${r.rating}</div>
+              <div style="color:#64748b; font-size:12px;">${r.cuisine} • ${r.eta_minutes} នាទី • ⭐ ${r.rating}</div>
             </div>
             <button class="del-btn" onclick="deleteRestaurant(${r.id})">លុប</button>
           </div>
@@ -406,7 +339,7 @@
             <div style="flex:1;">
               <div style="font-weight:700; font-size:14px;">${m.name}</div>
               <div style="color:#0284c7; font-weight:800; font-size:13px;">
-                $${Number(m.price).toFixed(2)}
+                $${Number(m.price).toFixed(2)} • ⏱️ ${m.prep_minutes || 15} នាទី
                 ${m.category_name ? ` • <span style="color:#475569; font-weight:600;">${m.category_name}</span>` : ""}
               </div>
             </div>
@@ -437,24 +370,21 @@
     async function addMenuItem(e) {
       e.preventDefault();
       const restaurantId = document.getElementById("restaurantSelect").value;
-      if (!restaurantId) {
-        showToast("⚠️ សូមបង្កើតហាងជាមុនសិន");
-        return;
-      }
-      const body = {
-        restaurantId,
-        categoryId: document.getElementById("categorySelect").value || null,
-        categoryName: document.getElementById("catNameInline").value,
-        categoryImageUrl: document.getElementById("catImgInline").value,
-        name: document.getElementById("itemName").value,
-        price: document.getElementById("itemPrice").value,
-        originalPrice: document.getElementById("itemOrigPrice").value,
-        imageUrl: document.getElementById("itemImg").value
-      };
+      if (!restaurantId) return showToast("⚠️ សូមបង្កើតហាងជាមុនសិន");
       const res = await fetch("/api/menu", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body)
+        body: JSON.stringify({
+          restaurantId,
+          categoryId: document.getElementById("categorySelect").value || null,
+          categoryName: document.getElementById("catNameInline").value,
+          categoryImageUrl: document.getElementById("catImgInline").value,
+          name: document.getElementById("itemName").value,
+          price: document.getElementById("itemPrice").value,
+          originalPrice: document.getElementById("itemOrigPrice").value,
+          prepMinutes: document.getElementById("itemPrep").value,
+          imageUrl: document.getElementById("itemImg").value
+        })
       });
       if (res.ok) {
         e.target.reset();
@@ -467,16 +397,17 @@
 
     async function addRestaurant(e) {
       e.preventDefault();
-      const body = {
-        name: document.getElementById("restName").value,
-        cuisine: document.getElementById("restCuisine").value,
-        promoTag: document.getElementById("restPromo").value,
-        imageUrl: document.getElementById("restImg").value
-      };
       const res = await fetch("/api/restaurants", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body)
+        body: JSON.stringify({
+          name: document.getElementById("restName").value,
+          cuisine: document.getElementById("restCuisine").value,
+          promoTag: document.getElementById("restPromo").value,
+          etaMinutes: document.getElementById("restEta").value,
+          promoHours: document.getElementById("restPromoHours").value,
+          imageUrl: document.getElementById("restImg").value
+        })
       });
       if (res.ok) {
         e.target.reset();
@@ -489,19 +420,13 @@
     async function deleteCategory(id) {
       if (!confirm("តើអ្នកពិតជាចង់លុប Category នេះមែនទេ?")) return;
       const res = await fetch("/api/categories/" + id, { method: "DELETE" });
-      if (res.ok) {
-        showToast("🗑️ បានលុប Category រួចរាល់");
-        loadData();
-      }
+      if (res.ok) { showToast("🗑️ បានលុប Category រួចរាល់"); loadData(); }
     }
 
     async function deleteRestaurant(id) {
       if (!confirm("តើអ្នកពិតជាចង់លុបហាងអាហារណែនាំនេះ និងមុខម្ហូបរបស់វាមែនទេ?")) return;
       const res = await fetch("/api/restaurants/" + id, { method: "DELETE" });
-      if (res.ok) {
-        showToast("🗑️ បានលុបហាងរួចរាល់");
-        loadData();
-      }
+      if (res.ok) { showToast("🗑️ បានលុបហាងរួចរាល់"); loadData(); }
     }
 
     async function deleteMenuItem(id) {
