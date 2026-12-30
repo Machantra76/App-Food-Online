@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>BlueBite Admin — បញ្ចូលទំនិញថ្មី</title>
+  <title>BlueBite Admin — បញ្ចូលទំនិញ & Category</title>
   <style>
     :root {
       --bg: #eaf4ff;
@@ -104,24 +104,47 @@
       background: #fee2e2; color: var(--danger); border: none;
       padding: 7px 11px; border-radius: 10px; font-weight: 700; font-size: 12px; cursor: pointer;
     }
+    .hint { font-size: 11px; color: #64748b; margin-top: 4px; }
   </style>
 </head>
 <body>
   <div class="header">
     <div>
       <div style="font-size:11px; opacity:.85;">BlueBite Cloud Admin</div>
-      <div style="font-weight:800; font-size:16px;">➕ គ្រប់គ្រងមុខទំនិញ</div>
+      <div style="font-weight:800; font-size:16px;">➕ គ្រប់គ្រងមុខទំនិញ & Category</div>
     </div>
     <a href="/mobile.html">📱 មើល Mobile App</a>
   </div>
 
   <div class="container">
-    <!-- FORM 1: បញ្ចូលមុខម្ហូបថ្មី -->
+    <!-- FORM 1: បញ្ចូលមុខម្ហូបថ្មី + Category -->
     <div class="card">
       <h2>🍔 បញ្ចូលមុខម្ហូប / ទំនិញថ្មី</h2>
       <form id="menuForm" onsubmit="addMenuItem(event)">
         <label>ជ្រើសរើសហាង</label>
         <select id="restaurantSelect" required></select>
+
+        <label>Category មានស្រាប់ (ឬទុកទទេដើម្បីបង្កើតថ្មីខាងក្រោម)</label>
+        <select id="categorySelect">
+          <option value="">-- ជ្រើសរើស Category --</option>
+        </select>
+
+        <div class="row">
+          <div>
+            <label>Category ថ្មី (បើមាន)</label>
+            <input id="catNameInline" placeholder="ឧ. Drinks / Desserts" />
+          </div>
+          <div>
+            <label>រូបភាព Category (URL ឬ File)</label>
+            <div class="file-row">
+              <input id="catImgInline" type="text" placeholder="https://..." style="flex:1;" />
+              <input id="catFileInline" type="file" accept="image/*" style="display:none;" onchange="handleImageFile(this, 'catImgInline', 'catPreviewInline')" />
+              <button type="button" class="file-btn" onclick="document.getElementById('catFileInline').click()">📁</button>
+            </div>
+          </div>
+        </div>
+        <img id="catPreviewInline" class="preview-img" src="" alt="Category Preview" />
+        <div class="hint">ពេលលុបមុខទំនិញនេះ ប្រព័ន្ធនឹងលុប Category របស់វាផងដែរ បើគ្មានមុខទំនិញផ្សេងប្រើ។</div>
 
         <label>ឈ្មោះមុខម្ហូប / ទំនិញ</label>
         <input id="itemName" placeholder="ឧ. Iced Blue Latte ឬ Beef Burger" required />
@@ -149,7 +172,26 @@
       </form>
     </div>
 
-    <!-- FORM 2: បញ្ចូលហាងថ្មី -->
+    <!-- FORM 2: បន្ថែម Category ដាច់ដោយឡែក -->
+    <div class="card">
+      <h2>🗂️ បន្ថែម Category ថ្មី</h2>
+      <form id="catForm" onsubmit="addCategory(event)">
+        <label>ឈ្មោះ Category</label>
+        <input id="catName" placeholder="ឧ. Coffee / Noodles / Snacks" required />
+
+        <label>រូបភាព Category (Image URL ឬ Choose File)</label>
+        <div class="file-row">
+          <input id="catImg" type="text" placeholder="https://... ឬ ជ្រើសរើសរូបភាព" style="flex:1;" />
+          <input id="catFile" type="file" accept="image/*" style="display:none;" onchange="handleImageFile(this, 'catImg', 'catPreview')" />
+          <button type="button" class="file-btn" onclick="document.getElementById('catFile').click()">📁 Choose File</button>
+        </div>
+        <img id="catPreview" class="preview-img" src="" alt="Preview" />
+
+        <button class="btn" type="submit">រក្សាទុក Category</button>
+      </form>
+    </div>
+
+    <!-- FORM 3: បញ្ចូលហាងថ្មី -->
     <div class="card">
       <h2>🏪 បន្ថែមហាងថ្មី</h2>
       <form id="restForm" onsubmit="addRestaurant(event)">
@@ -179,13 +221,19 @@
       </form>
     </div>
 
-    <!-- LIST 1: ហាងអាហារណែនាំ -->
+    <!-- LIST 1: Categories -->
+    <div class="card">
+      <h2>🗂️ Categories ទាំងអស់ (<span id="catCount">0</span>)</h2>
+      <div id="catList">កំពុងទាញទិន្នន័យ...</div>
+    </div>
+
+    <!-- LIST 2: ហាងអាហារណែនាំ -->
     <div class="card">
       <h2>🏪 ហាងអាហារណែនាំទាំងអស់ (<span id="restCount">0</span>)</h2>
       <div id="restList">កំពុងទាញទិន្នន័យ...</div>
     </div>
 
-    <!-- LIST 2: បញ្ជីមុខទំនិញ -->
+    <!-- LIST 3: បញ្ជីមុខទំនិញ -->
     <div class="card">
       <h2>📋 មុខទំនិញទាំងអស់ក្នុង Cloud DB (<span id="menuCount">0</span>)</h2>
       <div id="menuList">កំពុងទាញទិន្នន័យ...</div>
@@ -199,7 +247,7 @@
       const el = document.getElementById("toast");
       el.textContent = msg;
       el.style.display = "block";
-      setTimeout(() => { el.style.display = "none"; }, 2600);
+      setTimeout(() => { el.style.display = "none"; }, 2800);
     }
 
     function handleImageFile(input, targetInputId, previewId) {
@@ -236,10 +284,29 @@
       const res = await fetch("/api/home");
       const data = await res.json();
 
-      const sel = document.getElementById("restaurantSelect");
-      sel.innerHTML = data.restaurants.length
+      const restSel = document.getElementById("restaurantSelect");
+      restSel.innerHTML = data.restaurants.length
         ? data.restaurants.map(r => `<option value="${r.id}">${r.name} (${r.cuisine})</option>`).join("")
         : `<option value="">សូមបង្កើតហាងជាមុន</option>`;
+
+      const catSel = document.getElementById("categorySelect");
+      catSel.innerHTML =
+        `<option value="">-- ជ្រើសរើស Category --</option>` +
+        (data.categories || []).map(c => `<option value="${c.id}">${c.name}</option>`).join("");
+
+      const cats = data.categories || [];
+      document.getElementById("catCount").textContent = cats.length;
+      document.getElementById("catList").innerHTML = cats.length
+        ? cats.map(c => `
+          <div class="item-row">
+            <img src="${c.image_url}" alt="${c.name}" />
+            <div style="flex:1;">
+              <div style="font-weight:700; font-size:14px;">${c.name}</div>
+            </div>
+            <button class="del-btn" onclick="deleteCategory(${c.id})">លុប</button>
+          </div>
+        `).join("")
+        : `<p style="color:#64748b; font-size:13px;">មិនទាន់មាន Category ទេ</p>`;
 
       document.getElementById("restCount").textContent = data.restaurants.length;
       document.getElementById("restList").innerHTML = data.restaurants.length
@@ -262,12 +329,35 @@
             <img src="${m.image_url}" alt="${m.name}" />
             <div style="flex:1;">
               <div style="font-weight:700; font-size:14px;">${m.name}</div>
-              <div style="color:#0284c7; font-weight:800; font-size:13px;">$${Number(m.price).toFixed(2)}</div>
+              <div style="color:#0284c7; font-weight:800; font-size:13px;">
+                $${Number(m.price).toFixed(2)}
+                ${m.category_name ? ` • <span style="color:#475569; font-weight:600;">${m.category_name}</span>` : ""}
+              </div>
             </div>
             <button class="del-btn" onclick="deleteMenuItem(${m.id})">លុប</button>
           </div>
         `).join("")
         : `<p style="color:#64748b; font-size:13px;">មិនទាន់មានមុខទំនិញទេ</p>`;
+    }
+
+    async function addCategory(e) {
+      e.preventDefault();
+      const res = await fetch("/api/categories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: document.getElementById("catName").value,
+          imageUrl: document.getElementById("catImg").value
+        })
+      });
+      if (res.ok) {
+        e.target.reset();
+        document.getElementById("catPreview").style.display = "none";
+        showToast("✅ បានបន្ថែម Category រួចរាល់!");
+        loadData();
+      } else {
+        showToast("⚠️ បន្ថែម Category មិនបានជោគជ័យ");
+      }
     }
 
     async function addMenuItem(e) {
@@ -279,6 +369,9 @@
       }
       const body = {
         restaurantId,
+        categoryId: document.getElementById("categorySelect").value || null,
+        categoryName: document.getElementById("catNameInline").value,
+        categoryImageUrl: document.getElementById("catImgInline").value,
         name: document.getElementById("itemName").value,
         price: document.getElementById("itemPrice").value,
         originalPrice: document.getElementById("itemOrigPrice").value,
@@ -292,6 +385,7 @@
       if (res.ok) {
         e.target.reset();
         document.getElementById("itemPreview").style.display = "none";
+        document.getElementById("catPreviewInline").style.display = "none";
         showToast("✅ បានបញ្ចូលមុខទំនិញថ្មីរួចរាល់!");
         loadData();
       } else {
@@ -320,22 +414,30 @@
       }
     }
 
+    async function deleteCategory(id) {
+      if (!confirm("តើអ្នកពិតជាចង់លុប Category នេះមែនទេ?")) return;
+      const res = await fetch("/api/categories/" + id, { method: "DELETE" });
+      if (res.ok) {
+        showToast("🗑️ បានលុប Category រួចរាល់");
+        loadData();
+      }
+    }
+
     async function deleteRestaurant(id) {
       if (!confirm("តើអ្នកពិតជាចង់លុបហាងអាហារណែនាំនេះ និងមុខម្ហូបរបស់វាមែនទេ?")) return;
       const res = await fetch("/api/restaurants/" + id, { method: "DELETE" });
       if (res.ok) {
         showToast("🗑️ បានលុបហាងរួចរាល់");
         loadData();
-      } else {
-        showToast("⚠️ លុបហាងមិនបានជោគជ័យ");
       }
     }
 
     async function deleteMenuItem(id) {
-      if (!confirm("តើអ្នកពិតជាចង់លុបមុខទំនិញនេះមែនទេ?")) return;
+      if (!confirm("តើអ្នកពិតជាចង់លុបមុខទំនិញនេះ និង Category របស់វា (បើគ្មានទំនិញផ្សេងប្រើ) មែនទេ?")) return;
       const res = await fetch("/api/menu/" + id, { method: "DELETE" });
       if (res.ok) {
-        showToast("🗑️ បានលុបរួចរាល់");
+        const data = await res.json();
+        showToast(data.deletedCategory ? "🗑️ បានលុបមុខទំនិញ និង Category ផងដែរ" : "🗑️ បានលុបមុខទំនិញរួចរាល់");
         loadData();
       }
     }
