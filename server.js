@@ -86,6 +86,47 @@ async function initDB() {
     );
   }
 }
+// បញ្ចូលមុខម្ហូបថ្មីទៅ Neon
+app.post("/api/menu", async (req, res) => {
+  const { restaurantId, name, price, originalPrice, imageUrl } = req.body;
+  if (!restaurantId || !name || price == null) {
+    return res.status(400).json({ error: "Missing required fields" });
+  }
+  const { rows } = await pool.query(
+    `INSERT INTO menu_items (restaurant_id, name, price, original_price, image_url)
+     VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+    [
+      Number(restaurantId),
+      name.trim(),
+      Number(price),
+      originalPrice ? Number(originalPrice) : null,
+      (imageUrl || "").trim() || "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=600",
+    ]
+  );
+  res.status(201).json({ item: rows[0] });
+});
+
+// បញ្ចូលហាងថ្មីទៅ Neon
+app.post("/api/restaurants", async (req, res) => {
+  const { name, cuisine, rating = 4.8, etaMinutes = 25, deliveryFee = 0.5, promoTag = "", imageUrl } = req.body;
+  if (!name || !cuisine) {
+    return res.status(400).json({ error: "Missing name or cuisine" });
+  }
+  const { rows } = await pool.query(
+    `INSERT INTO restaurants (name, cuisine, rating, eta_minutes, delivery_fee, promo_tag, image_url)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+    [
+      name.trim(),
+      cuisine.trim(),
+      Number(rating),
+      Number(etaMinutes),
+      Number(deliveryFee),
+      promoTag.trim() || null,
+      (imageUrl || "").trim() || "https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=900",
+    ]
+  );
+  res.status(201).json({ restaurant: rows[0] });
+});
 
 // API Endpoints (Cloud DB - គ្មាន localStorage)
 app.get("/api/home", async (req, res) => {
