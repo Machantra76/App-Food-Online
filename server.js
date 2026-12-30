@@ -141,9 +141,26 @@ app.post("/api/restaurants", async (req, res) => {
   res.status(201).json({ restaurant: rows[0] });
 });
 
+// លុបហាងអាហារណែនាំ (និងមុខម្ហូបរបស់វាតាម CASCADE)
+app.delete("/api/restaurants/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: "Invalid restaurant id" });
+  }
+  const result = await pool.query("DELETE FROM restaurants WHERE id = $1 RETURNING id", [id]);
+  if (!result.rowCount) {
+    return res.status(404).json({ error: "Restaurant not found" });
+  }
+  res.json({ ok: true, deletedId: result.rows[0].id });
+});
+
 // លុបមុខទំនិញ
 app.delete("/api/menu/:id", async (req, res) => {
-  await pool.query("DELETE FROM menu_items WHERE id = $1", [req.params.id]);
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: "Invalid menu id" });
+  }
+  await pool.query("DELETE FROM menu_items WHERE id = $1", [id]);
   res.json({ ok: true });
 });
 
