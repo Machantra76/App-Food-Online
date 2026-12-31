@@ -556,7 +556,7 @@
     }
 
     async function deleteMenuItem(id) {
-      if (!confirm("តើអ្នកពិតជាចង់លុបមុខទំនិញនេះ និង Category របស់វា (បើគ្មានទំនិញផ្សេងប្រើ) មែនទេ?")) return;
+      if (!confirm("តើអ្នកពិតជាចង់លុបមុខទំនិញនេះ និង Category របស់វា (បើគ្មានមុខទំនិញផ្សេងប្រើ) មែនទេ?")) return;
       const res = await fetch("/api/menu/" + id, { method: "DELETE" });
       if (res.ok) {
         const data = await res.json();
