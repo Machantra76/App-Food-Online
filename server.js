@@ -68,9 +68,16 @@ async function initDB() {
       status VARCHAR(30) DEFAULT 'CONFIRMED',
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
+    CREATE TABLE IF NOT EXISTS order_items (
+      id SERIAL PRIMARY KEY,
+      order_id INT REFERENCES orders(id) ON DELETE CASCADE,
+      menu_item_id INT REFERENCES menu_items(id) ON DELETE SET NULL,
+      item_name VARCHAR(140) NOT NULL,
+      price NUMERIC(10,2) NOT NULL,
+      quantity INT NOT NULL
+    );
   `);
 
-  // ធានាថា Database ចាស់លើ Neon ក៏មាន column category_id ដែរ
   await pool.query(`
     ALTER TABLE menu_items
     ADD COLUMN IF NOT EXISTS category_id INT REFERENCES categories(id) ON DELETE SET NULL
@@ -146,15 +153,14 @@ app.get("/api/home", async (req, res) => {
   });
 });
 
-// បញ្ចូល Category ថ្មី
+// Categories CRUD
 app.post("/api/categories", async (req, res) => {
   const { name, imageUrl } = req.body;
   if (!name || !name.trim()) {
     return res.status(400).json({ error: "Missing category name" });
   }
   const { rows } = await pool.query(
-    `INSERT INTO categories (name, image_url)
-     VALUES ($1, $2) RETURNING *`,
+    `INSERT INTO categories (name, image_url) VALUES ($1, $2) RETURNING *`,
     [
       name.trim(),
       (imageUrl || "").trim() || "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=400",
@@ -163,7 +169,6 @@ app.post("/api/categories", async (req, res) => {
   res.status(201).json({ category: rows[0] });
 });
 
-// លុប Category ផ្ទាល់
 app.delete("/api/categories/:id", async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) {
@@ -173,7 +178,7 @@ app.delete("/api/categories/:id", async (req, res) => {
   res.json({ ok: true });
 });
 
-// បញ្ចូលមុខទំនិញថ្មី (អាចជ្រើស categoryId ឬបញ្ចូល categoryName + categoryImageUrl ថ្មីផ្ទាល់)
+// បញ្ចូលមុខទំនិញថ្មី
 app.post("/api/menu", async (req, res) => {
   const {
     restaurantId,
@@ -244,7 +249,7 @@ app.post("/api/menu", async (req, res) => {
   }
 });
 
-// លុបមុខទំនិញ + លុប Category របស់វាផងដែរ (ប្រសិនបើគ្មានមុខទំនិញផ្សេងកំពុងប្រើ)
+// លុបមុខទំនិញ + លុប Category របស់វាផងដែរ (បើគ្មានមុខទំនិញផ្សេងប្រើ)
 app.delete("/api/menu/:id", async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) {
@@ -282,7 +287,7 @@ app.delete("/api/menu/:id", async (req, res) => {
   }
 });
 
-// បញ្ចូលហាងថ្មី
+// Restaurants CRUD
 app.post("/api/restaurants", async (req, res) => {
   const { name, cuisine, promoTag = "", imageUrl } = req.body;
   if (!name || !cuisine) {
@@ -301,7 +306,6 @@ app.post("/api/restaurants", async (req, res) => {
   res.status(201).json({ restaurant: rows[0] });
 });
 
-// លុបហាងអាហារណែនាំ (និងមុខម្ហូបរបស់វាតាម CASCADE)
 app.delete("/api/restaurants/:id", async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) {
@@ -314,7 +318,7 @@ app.delete("/api/restaurants/:id", async (req, res) => {
   res.json({ ok: true, deletedId: result.rows[0].id });
 });
 
-// កន្ត្រកទំនិញក្នុង Cloud DB
+// Cart
 app.get("/api/cart/:userId", async (req, res) => {
   const { rows } = await pool.query(
     `SELECT c.menu_item_id, c.quantity, m.name, m.price, m.image_url
@@ -338,21 +342,77 @@ app.post("/api/cart", async (req, res) => {
   res.json({ ok: true });
 });
 
-// បញ្ជាទិញ
+// Orders
 app.post("/api/orders", async (req, res) => {
   const { userId = 1, deliveryAddress = "Phnom Penh" } = req.body;
-  const cart = await pool.query(
-    `SELECT c.quantity, m.price FROM cart_items c JOIN menu_items m ON m.id = c.menu_item_id WHERE c.user_id = $1`,
-    [userId]
-  );
-  if (!cart.rows.length) return res.status(400).json({ error: "Cart empty" });
-  const total = cart.rows.reduce((s, r) => s + Number(r.price) * r.quantity, 0);
-  const order = await pool.query(
-    "INSERT INTO orders (user_id, total_amount, delivery_address) VALUES ($1, $2, $3) RETURNING *",
-    [userId, total.toFixed(2), deliveryAddress]
-  );
-  await pool.query("DELETE FROM cart_items WHERE user_id = $1", [userId]);
-  res.json({ order: order.rows[0] });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const cart = await client.query(
+      `SELECT c.menu_item_id, c.quantity, m.name, m.price
+       FROM cart_items c JOIN menu_items m ON m.id = c.menu_item_id
+       WHERE c.user_id = $1`,
+      [userId]
+    );
+    if (!cart.rows.length) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "Cart empty" });
+    }
+    const total = cart.rows.reduce((s, r) => s + Number(r.price) * r.quantity, 0);
+    const orderRes = await client.query(
+      "INSERT INTO orders (user_id, total_amount, delivery_address) VALUES ($1, $2, $3) RETURNING *",
+      [userId, total.toFixed(2), deliveryAddress]
+    );
+    const order = orderRes.rows[0];
+
+    for (const item of cart.rows) {
+      await client.query(
+        `INSERT INTO order_items (order_id, menu_item_id, item_name, price, quantity)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [order.id, item.menu_item_id, item.name, item.price, item.quantity]
+      );
+    }
+
+    await client.query("DELETE FROM cart_items WHERE user_id = $1", [userId]);
+    await client.query("COMMIT");
+
+    if (process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) {
+      const text =
+        `🔔 Order ថ្មី #${order.id}\n` +
+        `📍 អាសយដ្ឋាន: ${order.delivery_address}\n` +
+        `💵 សរុប: $${Number(order.total_amount).toFixed(2)}`;
+      fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chat_id: process.env.TELEGRAM_CHAT_ID, text }),
+      }).catch(() => {});
+    }
+
+    res.json({ order });
+  } catch (err) {
+    await client.query("ROLLBACK");
+    res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
+  }
+});
+
+app.get("/api/orders", async (req, res) => {
+  const { rows } = await pool.query(`
+    SELECT o.*,
+      COALESCE(
+        json_agg(
+          json_build_object('name', oi.item_name, 'price', oi.price, 'quantity', oi.quantity)
+        ) FILTER (WHERE oi.id IS NOT NULL),
+        '[]'
+      ) AS items
+    FROM orders o
+    LEFT JOIN order_items oi ON oi.order_id = o.id
+    GROUP BY o.id
+    ORDER BY o.created_at DESC
+    LIMIT 50
+  `);
+  res.json({ orders: rows });
 });
 
 app.get("/api/orders/:userId", async (req, res) => {
@@ -363,7 +423,21 @@ app.get("/api/orders/:userId", async (req, res) => {
   res.json({ orders: rows });
 });
 
+app.patch("/api/orders/:id/status", async (req, res) => {
+  const id = Number(req.params.id);
+  const { status } = req.body;
+  const allowed = ["CONFIRMED", "PREPARING", "DELIVERED", "CANCELLED"];
+  if (!Number.isInteger(id) || !allowed.includes(status)) {
+    return res.status(400).json({ error: "Invalid request" });
+  }
+  const { rows } = await pool.query(
+    "UPDATE orders SET status = $1 WHERE id = $2 RETURNING *",
+    [status, id]
+  );
+  res.json({ order: rows[0] });
+});
+
 const PORT = process.env.PORT || 3000;
 initDB().then(() => {
   app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
-  });
+});
