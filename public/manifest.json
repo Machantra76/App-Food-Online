@@ -1,6 +1,6 @@
 {
   "name": "BlueBite Mobile",
-  "short_name": "Food Blue",
+  "short_name": "FoodBlue",
   "description": "BlueBite Mobile Food Ordering App",
   "start_url": "/mobile.html",
   "scope": "/",
