@@ -215,6 +215,29 @@
       padding: 14px; box-shadow: 0 12px 30px rgba(2, 132, 199, 0.25);
       max-height: 70vh; overflow-y: auto;
     }
+    .signup-modal {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.72);
+      z-index: 60; display: flex; align-items: center; justify-content: center;
+      padding: 16px;
+    }
+    .signup-panel {
+      width: 100%; max-width: 390px; background: #fff; border-radius: 20px;
+      padding: 18px; box-shadow: 0 18px 40px rgba(2, 132, 199, 0.3);
+      max-height: 90vh; overflow-y: auto;
+    }
+    .field-label {
+      display: block; font-size: 12px; font-weight: 700; color: #334155;
+      margin: 0 0 4px;
+    }
+    .gps-btn {
+      width: 100%; padding: 10px 12px; border: 1px solid #bae6fd; border-radius: 12px;
+      background: var(--blue-soft); color: var(--blue-dark); font-weight: 700;
+      font-size: 13px; cursor: pointer; margin-bottom: 6px;
+    }
+    .gps-status {
+      font-size: 12px; color: #475569; margin-bottom: 12px;
+      background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 10px;
+    }
     .nav {
       position: fixed; bottom: 0; left: 0; right: 0; background: #fff;
       display: flex; justify-content: space-around; padding: 10px 0;
@@ -249,11 +272,38 @@
   </style>
 </head>
 <body>
+  <!-- FIRST-OPEN SIGN UP MODAL -->
+  <div id="signupModal" class="signup-modal">
+    <div class="signup-panel" onclick="event.stopPropagation()">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <strong style="color:var(--blue-dark); font-size:17px;">ចុះឈ្មោះភ្ញៀវ (Sign Up)</strong>
+        <span class="badge">BlueBite</span>
+      </div>
+      <p style="margin:0 0 12px; font-size:12px; color:#64748b;">
+        សូមបំពេញព័ត៌មាន និងយក GPS ដើម្បីផ្ញើទៅ Admin ពេលកុម្ម៉ង់។
+      </p>
+
+      <label class="field-label" for="signupName">ឈ្មោះ</label>
+      <input id="signupName" class="search-box" style="border:1px solid #cbd5e1; margin-bottom:10px;" placeholder="បញ្ចូលឈ្មោះរបស់អ្នក" />
+
+      <label class="field-label" for="signupPhone">លេខទូរស័ព្ទ</label>
+      <input id="signupPhone" type="tel" class="search-box" style="border:1px solid #cbd5e1; margin-bottom:10px;" placeholder="ឧ. 012 345 678" />
+
+      <label class="field-label" for="signupAddress">Address</label>
+      <input id="signupAddress" class="search-box" style="border:1px solid #cbd5e1; margin-bottom:10px;" placeholder="ផ្ទះលេខ, ផ្លូវ, សង្កាត់, ខណ្ឌ" />
+
+      <button type="button" class="gps-btn" onclick="captureSignupGPS()">📍 យកទីតាំង GPS បច្ចុប្បន្ន</button>
+      <div id="signupGpsStatus" class="gps-status num">មិនទាន់បានយក GPS</div>
+
+      <button id="signupSubmitBtn" type="button" class="btn-primary" onclick="submitSignUp()">រក្សាទុក និងចូលប្រើ App</button>
+    </div>
+  </div>
+
   <div class="header">
     <div class="loc-row">
       <div>
         <div style="font-size:11px; opacity:.85;">ដឹកជញ្ជូនទៅកាន់</div>
-        <div style="font-weight:700; font-size:15px;">📍 Phnom Penh • AI Smart</div>
+        <div id="headerLocText" style="font-weight:700; font-size:15px;">📍 Phnom Penh • AI Smart</div>
       </div>
       <div class="header-badges">
         <button id="notifBellBtn" class="bell-btn" onclick="toggleNotifications()" aria-label="ការជូនដំណឹង" title="ការជូនដំណឹង">
@@ -309,6 +359,10 @@
   <div id="tab-cart" class="hidden" style="padding:14px;">
     <div class="section-title" style="margin:0 0 12px;">កន្ត្រកទំនិញ (Neon Cloud DB)</div>
     <div id="cartItems"></div>
+    <div id="customerSummaryCard" class="card" style="margin:0 0 10px; padding:12px; font-size:12px; color:#334155;">
+      <div style="font-weight:700; color:var(--blue-dark); margin-bottom:4px;">ព័ត៌មានភ្ញៀវ (ពី Sign Up)</div>
+      <div id="customerSummaryText">មិនទាន់បានចុះឈ្មោះ</div>
+    </div>
     <input id="addrInput" class="search-box" style="margin:12px 0; border:1px solid #cbd5e1;" value="Phnom Penh, Cambodia" />
     <button class="btn-primary" onclick="checkout()">បញ្ជាទិញឥឡូវនេះ (<span id="cartTotal" class="num">$0.00</span>)</button>
   </div>
@@ -327,12 +381,116 @@
 
   <script>
     const USER_ID = 1;
+    let activeUserId = USER_ID;
+    let customerProfile = {
+      name: "",
+      phone: "",
+      address: "",
+      gps: null
+    };
     let ordersPollTimer = null;
     let cachedRestaurants = [];
     let cachedMenu = [];
     let cachedCartItems = [];
     let pendingCartIds = new Set();
     let selectedRestaurantId = null;
+
+    function updateCustomerSummaryUI() {
+      const el = document.getElementById("customerSummaryText");
+      if (!el) return;
+      const gpsText = customerProfile.gps
+        ? `${Number(customerProfile.gps.lat).toFixed(5)}, ${Number(customerProfile.gps.lng).toFixed(5)}`
+        : "គ្មាន GPS";
+      if (!customerProfile.name && !customerProfile.phone && !customerProfile.address) {
+        el.textContent = "មិនទាន់បានចុះឈ្មោះ";
+        return;
+      }
+      el.innerHTML = `
+        <div><strong>ឈ្មោះ:</strong> ${customerProfile.name || "-"} • <strong>ទូរស័ព្ទ:</strong> ${customerProfile.phone || "-"}</div>
+        <div><strong>Address:</strong> ${customerProfile.address || "-"}</div>
+        <div class="num"><strong>GPS:</strong> ${gpsText}</div>
+      `;
+    }
+
+    function captureSignupGPS() {
+      const statusEl = document.getElementById("signupGpsStatus");
+      if (!navigator.geolocation) {
+        if (statusEl) statusEl.textContent = "ឧបករណ៍/Browser នេះមិនគាំទ្រ GPS ទេ។";
+        return;
+      }
+      if (statusEl) statusEl.textContent = "កំពុងទាញទីតាំង GPS...";
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          customerProfile.gps = {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            accuracy: pos.coords.accuracy
+          };
+          if (statusEl) {
+            statusEl.textContent = `GPS បានយក: ${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)} (±${Math.round(pos.coords.accuracy)}m)`;
+          }
+          updateCustomerSummaryUI();
+        },
+        (err) => {
+          if (statusEl) {
+            statusEl.textContent = `មិនអាចយក GPS បានទេ (${err.message || "សូមអនុញ្ញាត Location"})`;
+          }
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
+
+    async function submitSignUp() {
+      const name = (document.getElementById("signupName").value || "").trim();
+      const phone = (document.getElementById("signupPhone").value || "").trim();
+      const address = (document.getElementById("signupAddress").value || "").trim();
+      if (!name || !phone || !address) {
+        alert("សូមបំពេញ ឈ្មោះ, លេខទូរស័ព្ទ និង Address ឱ្យបានครบ។");
+        return;
+      }
+
+      customerProfile.name = name;
+      customerProfile.phone = phone;
+      customerProfile.address = address;
+
+      const addrInput = document.getElementById("addrInput");
+      if (addrInput) addrInput.value = address;
+      const headerLocText = document.getElementById("headerLocText");
+      if (headerLocText) headerLocText.textContent = `📍 ${address}`;
+
+      const btn = document.getElementById("signupSubmitBtn");
+      if (btn) btn.disabled = true;
+
+      try {
+        const res = await fetch("/api/users/signup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            userId: activeUserId,
+            name: customerProfile.name,
+            phone: customerProfile.phone,
+            address: customerProfile.address,
+            gps: customerProfile.gps
+          })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const returnedId = data?.user?.id ?? data?.userId ?? data?.id;
+          if (returnedId !== undefined && returnedId !== null && returnedId !== "") {
+            activeUserId = returnedId;
+          }
+        }
+      } catch (e) {
+        // Fallback: រក្សាទុកក្នុង memory ហើយបន្តផ្ញើជាមួយ /api/orders
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+
+      updateCustomerSummaryUI();
+      document.getElementById("signupModal").classList.add("hidden");
+      loadCart();
+      loadOrders();
+    }
 
     function getOrderEtaInfo(order) {
       const rawStatus = String(order.status || "").toUpperCase();
@@ -383,7 +541,10 @@
         clearInterval(ordersPollTimer);
         ordersPollTimer = null;
       }
-      if (name === "cart") loadCart();
+      if (name === "cart") {
+        updateCustomerSummaryUI();
+        loadCart();
+      }
       if (name === "orders") {
         loadOrders();
         ordersPollTimer = setInterval(loadOrders, 5000);
@@ -407,7 +568,7 @@
 
     async function loadNotifications() {
       try {
-        const res = await fetch("/api/orders/" + USER_ID);
+        const res = await fetch("/api/orders/" + activeUserId);
         const data = await res.json();
         const orders = data.orders || [];
         updateOrderBadge(orders);
@@ -590,7 +751,7 @@
         const res = await fetch("/api/cart", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ userId: USER_ID, menuItemId, delta })
+          body: JSON.stringify({ userId: activeUserId, menuItemId, delta })
         });
         if (!res.ok) {
           cachedCartItems = previousItems;
@@ -608,19 +769,35 @@
     }
 
     async function loadCart() {
-      const res = await fetch("/api/cart/" + USER_ID);
+      const res = await fetch("/api/cart/" + activeUserId);
       const { items } = await res.json();
       cachedCartItems = items || [];
       renderCartState(cachedCartItems);
     }
 
     async function checkout() {
-      const deliveryAddress = document.getElementById("addrInput").value.trim();
+      const deliveryAddress = (document.getElementById("addrInput").value || customerProfile.address || "").trim();
       if (!deliveryAddress) return alert("សូមបញ្ចូលអាសយដ្ឋានដឹកជញ្ជូន");
+
+      const payload = {
+        userId: activeUserId,
+        deliveryAddress,
+        customerName: customerProfile.name,
+        customerPhone: customerProfile.phone,
+        customerAddress: customerProfile.address || deliveryAddress,
+        gps: customerProfile.gps,
+        customer: {
+          name: customerProfile.name,
+          phone: customerProfile.phone,
+          address: customerProfile.address || deliveryAddress,
+          gps: customerProfile.gps
+        }
+      };
+
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId: USER_ID, deliveryAddress })
+        body: JSON.stringify(payload)
       });
       const data = await res.json();
       if (res.ok) {
@@ -632,7 +809,7 @@
     }
 
     async function loadOrders() {
-      const res = await fetch("/api/orders/" + USER_ID);
+      const res = await fetch("/api/orders/" + activeUserId);
       const { orders } = await res.json();
       const list = orders || [];
       updateOrderBadge(list);
@@ -679,6 +856,7 @@
       }).join("");
     }
 
+    updateCustomerSummaryUI();
     loadHome();
     loadCart();
     loadOrders();
