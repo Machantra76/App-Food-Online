@@ -20,6 +20,26 @@ const pool = new Pool({
   ssl: { rejectUnauthorized: false },
 });
 
+function computeRestaurantRating({ rating, likes_count, ratings_count, reviews_count }) {
+  const likes = Math.max(0, Number(likes_count) || 0);
+  const ratingsCount = Math.max(0, Number(ratings_count) || 0);
+  const reviewsCount = Math.max(0, Number(reviews_count) || 0);
+  const totalVotes = likes + ratingsCount + reviewsCount;
+
+  const baseRating = Number(rating);
+  const hasBase = Number.isFinite(baseRating) && baseRating > 0;
+
+  if (totalVotes <= 0) {
+    return hasBase ? Number(baseRating.toFixed(1)) : 4.8;
+  }
+
+  const seed = hasBase ? baseRating : 4.8;
+  const priorWeight = 5;
+  const likeScore = 5.0;
+  const computed = ((seed * priorWeight) + (likeScore * likes)) / (priorWeight + likes);
+  return Number(Math.min(5, Math.max(1, computed)).toFixed(1));
+}
+
 // បង្កើត Table និងទិន្នន័យគំរូស្វ័យប្រវត្តិលើ Neon ពេល Server ចាប់ផ្តើម
 async function initDB() {
   await pool.query(`
@@ -45,10 +65,19 @@ async function initDB() {
       name VARCHAR(140) NOT NULL,
       cuisine VARCHAR(80) NOT NULL,
       rating NUMERIC(2,1) DEFAULT 4.8,
+      likes_count INT NOT NULL DEFAULT 0,
+      ratings_count INT NOT NULL DEFAULT 0,
+      reviews_count INT NOT NULL DEFAULT 0,
       eta_minutes INT DEFAULT 25,
       delivery_fee NUMERIC(10,2) DEFAULT 0.50,
       promo_tag VARCHAR(120),
       image_url TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS restaurant_likes (
+      restaurant_id INT NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+      user_id INT NOT NULL,
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      PRIMARY KEY (restaurant_id, user_id)
     );
     CREATE TABLE IF NOT EXISTS menu_items (
       id SERIAL PRIMARY KEY,
@@ -89,6 +118,13 @@ async function initDB() {
       price NUMERIC(10,2) NOT NULL,
       quantity INT NOT NULL
     );
+  `);
+
+  await pool.query(`
+    ALTER TABLE restaurants
+    ADD COLUMN IF NOT EXISTS likes_count INT NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS ratings_count INT NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS reviews_count INT NOT NULL DEFAULT 0
   `);
 
   await pool.query(`
@@ -184,7 +220,6 @@ app.post("/api/users/signup", async (req, res) => {
     let row;
     const requestedId = Number(userId);
 
-    // ប្រសិនបើមាន userId ដែលមិនមែន 1 (guest default) ទើប update user នោះ
     if (Number.isInteger(requestedId) && requestedId > 1) {
       const existing = await pool.query("SELECT id FROM users WHERE id = $1", [requestedId]);
       if (existing.rows.length) {
@@ -206,7 +241,6 @@ app.post("/api/users/signup", async (req, res) => {
       }
     }
 
-    // ប្រសិនបើមិនមាន row ពីខាងលើ សាករកតាមលេខទូរស័ព្ទ (លើកលែង guest)
     if (!row) {
       const byPhone = await pool.query(
         `SELECT id FROM users
@@ -249,14 +283,124 @@ app.post("/api/users/signup", async (req, res) => {
   }
 });
 
+// Toggle Like / ពេញចិត្តហាងលើ Neon DB ហើយគណនា rating ឡើងវិញ
+app.post("/api/restaurants/:id/like", async (req, res) => {
+  const restaurantId = Number(req.params.id);
+  const userId = Number(req.body?.userId ?? 1);
+  if (!Number.isInteger(restaurantId) || restaurantId <= 0) {
+    return res.status(400).json({ error: "Invalid restaurant id" });
+  }
+  const safeUserId = Number.isInteger(userId) && userId > 0 ? userId : 1;
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+
+    const restRes = await client.query("SELECT * FROM restaurants WHERE id = $1", [restaurantId]);
+    if (!restRes.rows.length) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Restaurant not found" });
+    }
+
+    const existing = await client.query(
+      "SELECT 1 FROM restaurant_likes WHERE restaurant_id = $1 AND user_id = $2",
+      [restaurantId, safeUserId]
+    );
+
+    let liked = false;
+    if (existing.rows.length) {
+      await client.query(
+        "DELETE FROM restaurant_likes WHERE restaurant_id = $1 AND user_id = $2",
+        [restaurantId, safeUserId]
+      );
+      liked = false;
+    } else {
+      await client.query(
+        "INSERT INTO restaurant_likes (restaurant_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+        [restaurantId, safeUserId]
+      );
+      liked = true;
+    }
+
+    const countRes = await client.query(
+      "SELECT COUNT(*)::int AS cnt FROM restaurant_likes WHERE restaurant_id = $1",
+      [restaurantId]
+    );
+    const likesCount = countRes.rows[0].cnt;
+    const currentRest = restRes.rows[0];
+    const computedRating = computeRestaurantRating({
+      rating: currentRest.rating,
+      likes_count: likesCount,
+      ratings_count: currentRest.ratings_count,
+      reviews_count: currentRest.reviews_count,
+    });
+
+    const updatedRes = await client.query(
+      `UPDATE restaurants
+       SET likes_count = $1,
+           rating = $2
+       WHERE id = $3
+       RETURNING *`,
+      [likesCount, computedRating, restaurantId]
+    );
+
+    await client.query("COMMIT");
+    res.json({
+      restaurant: {
+        ...updatedRes.rows[0],
+        liked_by_me: liked,
+      },
+    });
+  } catch (err) {
+    await client.query("ROLLBACK");
+    res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
+  }
+});
+
 // ទាញទិន្នន័យ Categories, ហាង និងមុខម្ហូប
 app.get("/api/home", async (req, res) => {
   const q = (req.query.q || "").trim();
+  const userId = Number(req.query.userId || 1);
+  const safeUserId = Number.isInteger(userId) && userId > 0 ? userId : 1;
+
+  const restQuery = q
+    ? pool.query(
+        `SELECT r.*,
+          COALESCE(lc.likes_total, r.likes_count, 0)::int AS likes_count,
+          CASE WHEN ul.user_id IS NOT NULL THEN TRUE ELSE FALSE END AS liked_by_me
+         FROM restaurants r
+         LEFT JOIN (
+           SELECT restaurant_id, COUNT(*)::int AS likes_total
+           FROM restaurant_likes
+           GROUP BY restaurant_id
+         ) lc ON lc.restaurant_id = r.id
+         LEFT JOIN restaurant_likes ul
+           ON ul.restaurant_id = r.id AND ul.user_id = $2
+         WHERE r.name ILIKE $1 OR r.cuisine ILIKE $1
+         ORDER BY r.id DESC`,
+        [`%${q}%`, safeUserId]
+      )
+    : pool.query(
+        `SELECT r.*,
+          COALESCE(lc.likes_total, r.likes_count, 0)::int AS likes_count,
+          CASE WHEN ul.user_id IS NOT NULL THEN TRUE ELSE FALSE END AS liked_by_me
+         FROM restaurants r
+         LEFT JOIN (
+           SELECT restaurant_id, COUNT(*)::int AS likes_total
+           FROM restaurant_likes
+           GROUP BY restaurant_id
+         ) lc ON lc.restaurant_id = r.id
+         LEFT JOIN restaurant_likes ul
+           ON ul.restaurant_id = r.id AND ul.user_id = $1
+         ORDER BY r.id DESC`,
+        [safeUserId]
+      );
+
   const [categories, restaurants, menu] = await Promise.all([
     pool.query("SELECT * FROM categories ORDER BY id DESC"),
-    q
-      ? pool.query("SELECT * FROM restaurants WHERE name ILIKE $1 OR cuisine ILIKE $1 ORDER BY id DESC", [`%${q}%`])
-      : pool.query("SELECT * FROM restaurants ORDER BY id DESC"),
+    restQuery,
     q
       ? pool.query(
           `SELECT m.*, c.name AS category_name, c.image_url AS category_image
@@ -273,9 +417,15 @@ app.get("/api/home", async (req, res) => {
            ORDER BY m.id DESC`
         ),
   ]);
+
+  const normalizedRestaurants = restaurants.rows.map((r) => ({
+    ...r,
+    rating: computeRestaurantRating(r),
+  }));
+
   res.json({
     categories: categories.rows,
-    restaurants: restaurants.rows,
+    restaurants: normalizedRestaurants,
     menu: menu.rows,
   });
 });
