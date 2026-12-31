@@ -192,7 +192,7 @@
       overflow-y: auto;
     }
     .qr-panel { max-width: 360px; text-align: center; }
-    .qr-panel canvas {
+    .qr-panel canvas, .qr-panel img.qr-img {
       width: 220px;
       height: 220px;
       margin: 10px auto;
@@ -201,6 +201,7 @@
       border: 1px solid #e2e8f0;
       padding: 8px;
       background: #fff;
+      object-fit: contain;
     }
 
     /* 80mm Thermal Invoice Modal & Print Styles */
@@ -311,8 +312,9 @@
       <h2 style="margin:0 0 4px;">📲 QR ស្កែនបើក Mobile App</h2>
       <div id="qrUrlText" class="hint" style="word-break:break-all;"></div>
       <canvas id="qrCanvas" width="280" height="280"></canvas>
-      <div id="qrFallbackBox" class="hint" style="display:none; color:#dc2626; margin-bottom:8px;">
-        មិនអាចផ្ទុក QR library បានទេ (សូមពិនិត្យអ៊ីនធឺណិត/CDN) ហើយប្រើ link ខាងលើជំនួស។
+      <img id="qrFallbackImg" class="qr-img" alt="QR Mobile" style="display:none;" />
+      <div id="qrFallbackBox" class="hint" style="display:none; color:#0369a1; margin-bottom:8px;">
+        កំពុងប្រើ QR ជំនួស (Fallback)។ បើទាញ PNG អត់បាន សូមចុចបើក link ខាងលើផ្ទាល់។
       </div>
       <button type="button" class="btn" onclick="downloadMobileQr()">⬇️ ទាញយក QR (PNG)</button>
       <button type="button" class="btn btn-secondary" style="margin-top:8px;" onclick="closeQrModal()">បិទ</button>
@@ -501,8 +503,38 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
   <script>
+    const QR_CDN_URLS = [
+      "https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js",
+      "https://unpkg.com/qrcode@1.5.3/build/qrcode.min.js",
+      "https://cdnjs.cloudflare.com/ajax/libs/qrcode/1.5.1/qrcode.min.js"
+    ];
+    let qrLibraryPromise = null;
+
+    function loadQrLibrary() {
+      if (window.QRCode && typeof window.QRCode.toCanvas === "function") {
+        return Promise.resolve(true);
+      }
+      if (qrLibraryPromise) return qrLibraryPromise;
+
+      qrLibraryPromise = (async () => {
+        for (const src of QR_CDN_URLS) {
+          const loaded = await new Promise((resolve) => {
+            const s = document.createElement("script");
+            s.src = src;
+            s.async = true;
+            s.onload = () => resolve(Boolean(window.QRCode && typeof window.QRCode.toCanvas === "function"));
+            s.onerror = () => resolve(false);
+            document.head.appendChild(s);
+          });
+          if (loaded) return true;
+        }
+        return false;
+      })();
+
+      return qrLibraryPromise;
+    }
+
     let lastOrderId = null;
     const ETA_OPTIONS = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60];
     const ETA_STORAGE_KEY = "bluebite_order_etas";
@@ -513,6 +545,7 @@
     let cachedOrders = [];
     let activeInvoiceOrderId = null;
     let editingContext = null; // { type: 'category' | 'restaurant' | 'menu', id }
+    let currentQrDataUrl = "";
 
     function getFxRate() {
       try {
@@ -663,7 +696,8 @@
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      if (!window.QRCode || typeof window.QRCode.toCanvas !== "function") {
+      const loaded = await loadQrLibrary();
+      if (!loaded || !window.QRCode || typeof window.QRCode.toCanvas !== "function") {
         return false;
       }
 
@@ -681,25 +715,63 @@
             (err) => (err ? reject(err) : resolve())
           );
         });
+        currentQrDataUrl = canvas.toDataURL("image/png");
         return true;
       } catch (_) {
         return false;
       }
     }
 
+    async function loadFallbackQrImage(imgEl, text) {
+      const apiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=8&data=${encodeURIComponent(text)}`;
+      return new Promise((resolve) => {
+        imgEl.crossOrigin = "anonymous";
+        imgEl.onload = () => {
+          try {
+            const c = document.createElement("canvas");
+            c.width = 280;
+            c.height = 280;
+            const ctx = c.getContext("2d");
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, 280, 280);
+            ctx.drawImage(imgEl, 0, 0, 280, 280);
+            currentQrDataUrl = c.toDataURL("image/png");
+          } catch (_) {
+            currentQrDataUrl = apiUrl;
+          }
+          resolve(true);
+        };
+        imgEl.onerror = () => resolve(false);
+        imgEl.src = apiUrl;
+      });
+    }
+
     async function openQrModal() {
       const url = getMobileAppUrl();
       const canvas = document.getElementById("qrCanvas");
+      const fallbackImg = document.getElementById("qrFallbackImg");
       const fallbackBox = document.getElementById("qrFallbackBox");
+
+      currentQrDataUrl = "";
+      canvas.style.display = "block";
+      fallbackImg.style.display = "none";
+      fallbackBox.style.display = "none";
+
       document.getElementById("qrUrlText").textContent = url;
       document.getElementById("qrModal").classList.add("open");
 
       const ok = await renderRealQrToCanvas(canvas, url);
-      if (fallbackBox) {
-        fallbackBox.style.display = ok ? "none" : "block";
-      }
-      if (!ok) {
-        showToast("⚠️ មិនអាចផ្ទុក QR library បានទេ (សូមពិនិត្យអ៊ីនធឺណិត/CDN)");
+      if (ok) return;
+
+      const imgOk = await loadFallbackQrImage(fallbackImg, url);
+      if (imgOk) {
+        canvas.style.display = "none";
+        fallbackImg.style.display = "block";
+        fallbackBox.style.display = "block";
+      } else {
+        fallbackBox.textContent = "មិនអាចទាញ QR បានទេ (សូមពិនិត្យអ៊ីនធឺណិត) ហើយប្រើ link ខាងលើជំនួស។";
+        fallbackBox.style.display = "block";
+        showToast("⚠️ មិនអាចទាញ QR បានទេ");
       }
     }
 
@@ -710,15 +782,30 @@
     async function downloadMobileQr() {
       const url = getMobileAppUrl();
       const canvas = document.getElementById("qrCanvas");
-      const ok = await renderRealQrToCanvas(canvas, url);
-      if (!ok) {
-        showToast("❌ មិនអាចបង្កើត QR PNG បានទេ");
+      const fallbackImg = document.getElementById("qrFallbackImg");
+
+      let dataUrl = currentQrDataUrl;
+      if (!dataUrl) {
+        const ok = await renderRealQrToCanvas(canvas, url);
+        if (ok) {
+          dataUrl = canvas.toDataURL("image/png");
+        } else {
+          await loadFallbackQrImage(fallbackImg, url);
+          dataUrl = currentQrDataUrl;
+        }
+      }
+
+      if (!dataUrl) {
+        showToast("❌ មិនអាចទាញយក QR PNG បានទេ");
         return;
       }
+
       const link = document.createElement("a");
       link.download = "bluebite-mobile-qr.png";
-      link.href = canvas.toDataURL("image/png");
+      link.href = dataUrl;
+      document.body.appendChild(link);
       link.click();
+      link.remove();
       showToast("⬇️ បានទាញយក QR Mobile រួចរាល់");
     }
 
