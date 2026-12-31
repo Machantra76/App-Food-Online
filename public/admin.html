@@ -401,7 +401,7 @@
           <div class="item-row" style="align-items:flex-start; flex-direction:column; gap:6px;">
             <div style="width:100%; display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
               <strong>Order #${o.id} • $${Number(o.total_amount).toFixed(2)}</strong>
-              <div style="display:flex; gap:6px; align-items:center;">
+              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                 <select onchange="updateOrderEta(${o.id}, this.value, '${o.status}')" style="width:auto; padding:5px 8px; font-size:12px;">
                   <option value="">⏱️ នាទី</option>
                   ${ETA_OPTIONS.map(m =>
@@ -413,6 +413,7 @@
                     `<option value="${st}" ${o.status === st ? "selected" : ""}>${st}</option>`
                   ).join("")}
                 </select>
+                <button type="button" class="del-btn" onclick="deleteOrder(${o.id})">លុប</button>
               </div>
             </div>
             <div class="customer-box">
@@ -436,6 +437,22 @@
         `;
         }).join("")
         : `<p style="color:#64748b; font-size:13px;">មិនទាន់មាន Order ទេ</p>`;
+    }
+
+    async function deleteOrder(id) {
+      if (!confirm(`តើអ្នកពិតជាចង់លុប Order #${id} មែនទេ?`)) return;
+      const res = await fetch(`/api/orders/${id}`, { method: "DELETE" });
+      if (res.ok) {
+        try {
+          const map = getStoredEtas();
+          delete map[String(id)];
+          localStorage.setItem(ETA_STORAGE_KEY, JSON.stringify(map));
+        } catch (_) {}
+        showToast(`🗑️ បានលុប Order #${id} រួចរាល់`);
+        loadOrdersAdmin();
+      } else {
+        showToast(`❌ មិនអាចលុប Order #${id} បានទេ`);
+      }
     }
 
     async function updateOrderEta(id, etaMinutes, status) {
