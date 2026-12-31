@@ -416,9 +416,28 @@ app.get("/api/orders", async (req, res) => {
 });
 
 app.get("/api/orders/:userId", async (req, res) => {
+  const userId = Number(req.params.userId);
+  if (!Number.isInteger(userId) || userId <= 0) {
+    return res.status(400).json({ error: "Invalid user id" });
+  }
   const { rows } = await pool.query(
-    "SELECT * FROM orders WHERE user_id = $1 ORDER BY created_at DESC",
-    [req.params.userId]
+    `
+    SELECT o.*,
+      COALESCE(
+        json_agg(
+          json_build_object('name', oi.item_name, 'price', oi.price, 'quantity', oi.quantity)
+          ORDER BY oi.id
+        ) FILTER (WHERE oi.id IS NOT NULL),
+        '[]'
+      ) AS items
+    FROM orders o
+    LEFT JOIN order_items oi ON oi.order_id = o.id
+    WHERE o.user_id = $1
+    GROUP BY o.id
+    ORDER BY o.created_at DESC
+    LIMIT 50
+    `,
+    [userId]
   );
   res.json({ orders: rows });
 });
@@ -426,7 +445,7 @@ app.get("/api/orders/:userId", async (req, res) => {
 app.patch("/api/orders/:id/status", async (req, res) => {
   const id = Number(req.params.id);
   const { status } = req.body;
-  const allowed = ["CONFIRMED", "PREPARING", "DELIVERED", "CANCELLED"];
+  const allowed = ["CONFIRMED", "PREPARING", "DELIVERED", "COMPLETED", "CANCELLED"];
   if (!Number.isInteger(id) || !allowed.includes(status)) {
     return res.status(400).json({ error: "Invalid request" });
   }
