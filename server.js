@@ -7,7 +7,6 @@ const { Pool } = pg;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 
-// អនុញ្ញាត JSON ទំហំដល់ 10MB សម្រាប់ទទួលរូបភាពពី Choose File
 app.use(express.json({ limit: "10mb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
@@ -67,7 +66,7 @@ async function initDB() {
       total_amount NUMERIC(10,2) NOT NULL,
       delivery_address TEXT NOT NULL,
       status VARCHAR(30) DEFAULT 'CONFIRMED',
-      estimated_minutes INT DEFAULT 25,
+      estimated_minutes INT,
       accepted_at TIMESTAMPTZ,
       delivered_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ DEFAULT NOW()
@@ -89,7 +88,7 @@ async function initDB() {
     ALTER TABLE restaurants
       ADD COLUMN IF NOT EXISTS promo_expires_at TIMESTAMPTZ;
     ALTER TABLE orders
-      ADD COLUMN IF NOT EXISTS estimated_minutes INT DEFAULT 25,
+      ADD COLUMN IF NOT EXISTS estimated_minutes INT,
       ADD COLUMN IF NOT EXISTS accepted_at TIMESTAMPTZ,
       ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMPTZ;
   `);
@@ -356,14 +355,14 @@ app.post("/api/cart", async (req, res) => {
   res.json({ ok: true });
 });
 
-// Orders
+// Orders (មិនកំណត់ estimated_minutes ស្វ័យប្រវត្តិទេ)
 app.post("/api/orders", async (req, res) => {
   const { userId = 1, deliveryAddress = "Phnom Penh" } = req.body;
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     const cart = await client.query(
-      `SELECT c.menu_item_id, c.quantity, m.name, m.price, m.prep_minutes
+      `SELECT c.menu_item_id, c.quantity, m.name, m.price
        FROM cart_items c JOIN menu_items m ON m.id = c.menu_item_id
        WHERE c.user_id = $1`,
       [userId]
@@ -373,12 +372,10 @@ app.post("/api/orders", async (req, res) => {
       return res.status(400).json({ error: "Cart empty" });
     }
     const total = cart.rows.reduce((s, r) => s + Number(r.price) * r.quantity, 0);
-    const maxPrep = Math.max(...cart.rows.map((r) => Number(r.prep_minutes) || 15));
-    const estimatedMinutes = maxPrep + 10;
 
     const orderRes = await client.query(
-      "INSERT INTO orders (user_id, total_amount, delivery_address, estimated_minutes) VALUES ($1, $2, $3, $4) RETURNING *",
-      [userId, total.toFixed(2), deliveryAddress, estimatedMinutes]
+      "INSERT INTO orders (user_id, total_amount, delivery_address) VALUES ($1, $2, $3) RETURNING *",
+      [userId, total.toFixed(2), deliveryAddress]
     );
     const order = orderRes.rows[0];
 
@@ -397,7 +394,6 @@ app.post("/api/orders", async (req, res) => {
       const text =
         `🔔 Order ថ្មី #${order.id}\n` +
         `📍 អាសយដ្ឋាន: ${order.delivery_address}\n` +
-        `⏱️ ប៉ាន់ស្មាន: ${order.estimated_minutes} នាទី\n` +
         `💵 សរុប: $${Number(order.total_amount).toFixed(2)}`;
       fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
         method: "POST",
@@ -448,11 +444,16 @@ app.patch("/api/orders/:id/status", async (req, res) => {
   if (!Number.isInteger(id) || !allowed.includes(status)) {
     return res.status(400).json({ error: "Invalid request" });
   }
-  const eta = estimatedMinutes ? Math.max(1, Number(estimatedMinutes)) : null;
+
+  const eta =
+    estimatedMinutes === null || estimatedMinutes === undefined || estimatedMinutes === ""
+      ? null
+      : Math.max(1, Number(estimatedMinutes));
+
   const { rows } = await pool.query(
     `UPDATE orders
      SET status = $1,
-         estimated_minutes = COALESCE($2, estimated_minutes),
+         estimated_minutes = CASE WHEN $2 IS NOT NULL THEN $2 ELSE estimated_minutes END,
          accepted_at = CASE
            WHEN $1 = 'PREPARING' AND accepted_at IS NULL THEN NOW()
            ELSE accepted_at
