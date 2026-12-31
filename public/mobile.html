@@ -61,24 +61,15 @@
       height: 20px;
       fill: #0284c7;
     }
-    .bell-badge {
+    .bell-dot {
       position: absolute;
-      top: -5px;
-      right: -6px;
-      min-width: 19px;
-      height: 19px;
-      padding: 0 5px;
-      border-radius: 999px;
-      background: #ef4444;
-      color: #ffffff;
-      border: 2px solid var(--blue-dark);
-      font-size: 10px;
-      font-weight: 800;
-      line-height: 1;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 0 2px 6px rgba(239, 68, 68, 0.45);
+      top: 7px;
+      right: 8px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #0ea5e9;
+      border: 1.5px solid #ffffff;
     }
     .search-box {
       width: 100%; padding: 11px 14px; border-radius: 14px; border: none;
@@ -141,16 +132,11 @@
     }
     .menu-item img { width: 100%; height: 100px; object-fit: cover; border-radius: 12px; display: block; }
     .add-btn {
-      position: absolute; right: 14px; top: 90px; width: 34px; height: 34px;
-      padding: 0; border-radius: 50%; border: 2px solid #ffffff;
-      background: var(--blue); color: #fff;
-      font-size: 21px; font-weight: 700; line-height: 1; cursor: pointer;
+      position: absolute; right: 14px; top: 90px; width: 32px; height: 32px;
+      padding: 0; border-radius: 50%; border: none; background: var(--blue); color: #fff;
+      font-size: 20px; font-weight: 700; line-height: 1; cursor: pointer;
       display: inline-flex; align-items: center; justify-content: center;
-      box-shadow: 0 4px 10px rgba(2, 132, 199, 0.35);
-    }
-    .add-btn span {
-      display: block;
-      transform: translateY(-1px);
+      box-shadow: 0 3px 8px rgba(2, 132, 199, 0.28);
     }
     .back-bar {
       display: flex; align-items: center; gap: 10px;
@@ -184,24 +170,8 @@
     .nav button {
       background: none; border: none; color: var(--muted); font-weight: 600;
       font-size: 12px; cursor: pointer;
-      display: inline-flex; align-items: center; gap: 4px;
     }
     .nav button.active { color: var(--blue); font-weight: 700; }
-    .cart-count-pill {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-width: 22px;
-      height: 22px;
-      padding: 0 6px;
-      border-radius: 999px;
-      background: var(--blue);
-      color: #ffffff;
-      font-size: 11px;
-      font-weight: 800;
-      line-height: 1;
-      box-shadow: 0 2px 6px rgba(2, 132, 199, 0.32);
-    }
     .btn-primary {
       width: 100%; padding: 13px; border: none; border-radius: 14px;
       background: var(--blue); color: #fff; font-weight: 700; font-size: 15px; cursor: pointer;
@@ -221,7 +191,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 2a6 6 0 0 0-6 6v3.586l-1.707 1.707A1 1 0 0 0 5 15h14a1 1 0 0 0 .707-1.707L18 11.586V8a6 6 0 0 0-6-6zm0 20a3 3 0 0 0 2.995-2.824L15 19H9a3 3 0 0 0 2.824 2.995L12 22z" />
           </svg>
-          <span id="notifBadge" class="bell-badge num hidden">0</span>
+          <span id="notifDot" class="bell-dot hidden"></span>
         </button>
       </div>
     </div>
@@ -282,7 +252,7 @@
 
   <div class="nav">
     <button id="nav-home" class="active" onclick="switchTab('home')">🏠 Food</button>
-    <button id="nav-cart" onclick="switchTab('cart')">🛒 Cart <span id="cartBadge" class="cart-count-pill num">0</span></button>
+    <button id="nav-cart" onclick="switchTab('cart')">🛒 Cart (<span id="cartBadge" class="num">0</span>)</button>
     <button id="nav-orders" onclick="switchTab('orders')">📦 Orders</button>
   </div>
 
@@ -312,23 +282,6 @@
       return { label: "រង់ចាំ Admin កំណត់នាទី", percent: 20 };
     }
 
-    function updateOrderBadge(orders = []) {
-      const badge = document.getElementById("notifBadge");
-      if (!badge) return;
-      const activeOrders = orders.filter(o => {
-        const st = String(o.status || "").toUpperCase();
-        return st !== "DELIVERED" && st !== "COMPLETED" && st !== "CANCELLED";
-      });
-      const count = activeOrders.length > 0 ? activeOrders.length : orders.length;
-      if (count > 0) {
-        badge.textContent = count > 99 ? "99+" : String(count);
-        badge.classList.remove("hidden");
-      } else {
-        badge.textContent = "0";
-        badge.classList.add("hidden");
-      }
-    }
-
     function switchTab(name) {
       ["home", "restaurant-menu", "cart", "orders"].forEach(t => {
         const el = document.getElementById("tab-" + t);
@@ -354,6 +307,7 @@
       const isOpening = modal.classList.contains("hidden");
       modal.classList.toggle("hidden", !isOpening);
       if (isOpening) {
+        document.getElementById("notifDot").classList.add("hidden");
         await loadNotifications();
       }
     }
@@ -369,7 +323,6 @@
         const res = await fetch("/api/orders/" + USER_ID);
         const data = await res.json();
         const orders = data.orders || [];
-        updateOrderBadge(orders);
         if (!orders.length) {
           document.getElementById("notifList").innerHTML = `<p style="color:#64748b; margin:0;">មិនទាន់មានការជូនដំណឹងថ្មីទេ។</p>`;
           return;
@@ -442,7 +395,7 @@
         ? filteredMenu.map(m => `
           <div class="menu-item">
             <img src="${m.image_url}" alt="${m.name}" />
-            <button class="add-btn" onclick="addCart(${m.id})"><span>+</span></button>
+            <button class="add-btn" onclick="addCart(${m.id})">+</button>
             <div style="font-weight:700; font-size:13px; margin-top:8px; line-height:1.4;">${m.name}</div>
             <div class="num" style="color:#0284c7; font-weight:800; font-size:14px;">$${Number(m.price).toFixed(2)}</div>
           </div>
@@ -541,7 +494,7 @@
       const data = await res.json();
       if (res.ok) {
         alert(`ការកុម្ម៉ង់ #${data.order.id} បានបញ្ជូនទៅ Admin រួចរាល់!`);
-        loadOrders();
+        document.getElementById("notifDot").classList.remove("hidden");
         loadCart();
         switchTab("orders");
       }
@@ -550,9 +503,7 @@
     async function loadOrders() {
       const res = await fetch("/api/orders/" + USER_ID);
       const { orders } = await res.json();
-      const list = orders || [];
-      updateOrderBadge(list);
-      document.getElementById("orderList").innerHTML = list.map(o => {
+      document.getElementById("orderList").innerHTML = orders.map(o => {
         const items = Array.isArray(o.items)
           ? o.items
           : Array.isArray(o.order_items)
@@ -597,7 +548,6 @@
 
     loadHome();
     loadCart();
-    loadOrders();
   </script>
 </body>
 </html>
