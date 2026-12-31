@@ -250,9 +250,39 @@
     .r-total-khr { font-size: 14px; font-weight: 800; color: #0f172a; }
 
     @media print {
-      body > *:not(#printInvoiceRoot) { display: none !important; }
-      #printInvoiceRoot { display: block !important; position: static !important; }
-      @page { size: 80mm auto; margin: 0; }
+      body.printing-invoice {
+        background: #fff !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+      body.printing-invoice > *:not(#invoiceModal) {
+        display: none !important;
+      }
+      body.printing-invoice #invoiceModal {
+        display: block !important;
+        position: static !important;
+        background: #fff !important;
+        padding: 0 !important;
+      }
+      body.printing-invoice .inv-panel {
+        max-width: 80mm !important;
+        width: 80mm !important;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+        padding: 0 !important;
+        max-height: none !important;
+        overflow: visible !important;
+      }
+      body.printing-invoice .inv-panel > *:not(#printInvoiceRoot) {
+        display: none !important;
+      }
+      body.printing-invoice #printInvoiceRoot {
+        display: block !important;
+      }
+      @page {
+        size: 80mm auto;
+        margin: 0;
+      }
       .receipt-80mm {
         width: 80mm;
         max-width: 80mm;
@@ -528,7 +558,14 @@
       if (activeInvoiceOrderId !== null) {
         renderInvoice80mm(activeInvoiceOrderId);
       }
+      document.body.classList.add("printing-invoice");
+      const cleanup = () => {
+        document.body.classList.remove("printing-invoice");
+        window.removeEventListener("afterprint", cleanup);
+      };
+      window.addEventListener("afterprint", cleanup);
       window.print();
+      setTimeout(cleanup, 1000);
     }
 
     function renderInvoice80mm(orderId) {
