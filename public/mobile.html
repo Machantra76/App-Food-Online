@@ -86,6 +86,27 @@
       border-radius: 50%; border: none; background: var(--blue); color: #fff;
       font-size: 20px; font-weight: 700; cursor: pointer;
     }
+    .order-filters {
+      display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 10px;
+      scrollbar-width: none;
+    }
+    .order-filters::-webkit-scrollbar { display: none; }
+    .filter-chip {
+      border: 1px solid #bae6fd; background: #fff; color: var(--blue-dark);
+      padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      cursor: pointer; white-space: nowrap;
+    }
+    .filter-chip.active {
+      background: var(--blue); color: #fff; border-color: var(--blue);
+    }
+    .order-items {
+      margin-top: 8px; padding-top: 8px; border-top: 1px dashed #e2e8f0;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .order-item-row {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 13px; color: #334155;
+    }
     .nav {
       position: fixed; bottom: 0; left: 0; right: 0; background: #fff;
       display: flex; justify-content: space-around; padding: 10px 0;
@@ -145,6 +166,23 @@
   <!-- TAB: ORDERS -->
   <div id="tab-orders" class="hidden" style="padding:14px;">
     <div class="section-title" style="margin:0 0 12px;">ប្រវត្តិការកុម្ម៉ង់</div>
+
+    <div id="orderFilters" class="order-filters">
+      <button class="filter-chip active" data-status="ALL" onclick="setOrderStatus('ALL')">ទាំងអស់</button>
+      <button class="filter-chip" data-status="PENDING" onclick="setOrderStatus('PENDING')">រង់ចាំ</button>
+      <button class="filter-chip" data-status="PREPARING" onclick="setOrderStatus('PREPARING')">កំពុងរៀបចំ</button>
+      <button class="filter-chip" data-status="COMPLETED" onclick="setOrderStatus('COMPLETED')">បានបញ្ចប់</button>
+      <button class="filter-chip" data-status="CANCELLED" onclick="setOrderStatus('CANCELLED')">បោះបង់</button>
+    </div>
+
+    <input
+      id="orderSearchInput"
+      class="search-box"
+      style="margin-bottom:12px; border:1px solid #cbd5e1;"
+      placeholder="ត្រងតាមលេខ Order ឬ ឈ្មោះមុខម្ហូប..."
+      oninput="renderOrders()"
+    />
+
     <div id="orderList"></div>
   </div>
 
@@ -156,6 +194,17 @@
 
   <script>
     const USER_ID = 1;
+    let allOrders = [];
+    let selectedOrderStatus = "ALL";
+
+    function escapeHtml(val) {
+      return String(val ?? "")
+        .replace(/&/g, "&")
+        .replace(/</g, "<")
+        .replace(/>/g, ">")
+        .replace(/"/g, """)
+        .replace(/'/g, "'");
+    }
 
     function switchTab(name) {
       ["home", "cart", "orders"].forEach(t => {
@@ -178,32 +227,32 @@
          </div>` +
         cats.map(c => `
           <div class="cat" onclick="loadHome('${String(c.name).replace(/'/g, "\\'")}')">
-            <img src="${c.image_url}" alt="${c.name}" />
-            <span>${c.name}</span>
+            <img src="${escapeHtml(c.image_url)}" alt="${escapeHtml(c.name)}" />
+            <span>${escapeHtml(c.name)}</span>
           </div>
         `).join("");
 
       document.getElementById("menuList").innerHTML = data.menu.map(m => `
         <div class="menu-item">
-          <img src="${m.image_url}" alt="${m.name}" />
+          <img src="${escapeHtml(m.image_url)}" alt="${escapeHtml(m.name)}" />
           <button class="add-btn" onclick="addCart(${m.id})">+</button>
-          <div style="font-weight:700; font-size:13px; margin-top:8px; line-height:1.4;">${m.name}</div>
+          <div style="font-weight:700; font-size:13px; margin-top:8px; line-height:1.4;">${escapeHtml(m.name)}</div>
           <div class="num" style="color:#0284c7; font-weight:800; font-size:14px;">$${Number(m.price).toFixed(2)}</div>
         </div>
       `).join("");
 
       document.getElementById("restList").innerHTML = data.restaurants.map(r => `
         <div class="card">
-          <img src="${r.image_url}" alt="${r.name}" />
+          <img src="${escapeHtml(r.image_url)}" alt="${escapeHtml(r.name)}" />
           <div class="card-body">
             <div style="display:flex; justify-content:space-between; align-items:center;">
-              <strong style="font-size:15px; font-weight:700;">${r.name}</strong>
-              <span class="num" style="color:#0284c7; font-weight:700;">⭐ ${r.rating}</span>
+              <strong style="font-size:15px; font-weight:700;">${escapeHtml(r.name)}</strong>
+              <span class="num" style="color:#0284c7; font-weight:700;">⭐ ${escapeHtml(r.rating)}</span>
             </div>
             <div class="num" style="color:#64748b; font-size:12px; margin:4px 0 8px;">
-              ${r.cuisine} • ${r.eta_minutes} នាទី • ដឹក $${Number(r.delivery_fee).toFixed(2)}
+              ${escapeHtml(r.cuisine)} • ${escapeHtml(r.eta_minutes)} នាទី • ដឹក $${Number(r.delivery_fee).toFixed(2)}
             </div>
-            ${r.promo_tag ? `<span class="badge">${r.promo_tag}</span>` : ""}
+            ${r.promo_tag ? `<span class="badge">${escapeHtml(r.promo_tag)}</span>` : ""}
           </div>
         </div>
       `).join("");
@@ -230,7 +279,7 @@
         ? items.map(i => `
           <div class="card" style="margin:0 0 10px; padding:12px; display:flex; justify-content:space-between; align-items:center;">
             <div>
-              <div style="font-weight:700;">${i.name}</div>
+              <div style="font-weight:700;">${escapeHtml(i.name)}</div>
               <div class="num" style="color:#0284c7; font-size:13px;">$${Number(i.price).toFixed(2)} x ${i.quantity}</div>
             </div>
             <div>
@@ -258,19 +307,82 @@
       }
     }
 
+    function normalizeOrderItems(order) {
+      const raw = order.items || order.order_items || order.details || [];
+      if (Array.isArray(raw)) {
+        return raw.map(it => ({
+          name: it.name || it.menu_name || it.item_name || "មុខម្ហូប",
+          quantity: Number(it.quantity ?? it.qty ?? 1)
+        }));
+      }
+      if (typeof raw === "string" && raw.trim()) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return normalizeOrderItems({ items: parsed });
+        } catch (_) {}
+      }
+      return [];
+    }
+
+    function setOrderStatus(status) {
+      selectedOrderStatus = status;
+      document.querySelectorAll("#orderFilters .filter-chip").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.status === status);
+      });
+      renderOrders();
+    }
+
+    function renderOrders() {
+      const query = (document.getElementById("orderSearchInput")?.value || "").trim().toLowerCase();
+
+      const filtered = allOrders.filter(o => {
+        const status = String(o.status || "").toUpperCase();
+        const matchStatus = selectedOrderStatus === "ALL" || status === selectedOrderStatus;
+        if (!matchStatus) return false;
+        if (!query) return true;
+
+        const items = normalizeOrderItems(o);
+        const itemText = items.map(i => i.name.toLowerCase()).join(" ");
+        return String(o.id).toLowerCase().includes(query) || itemText.includes(query);
+      });
+
+      const listEl = document.getElementById("orderList");
+      if (!filtered.length) {
+        listEl.innerHTML = `<p style="color:#64748b; text-align:center; padding:18px 0;">មិនមានប្រវត្តិការកុម្ម៉ង់ដែលត្រូវនឹងការត្រងទេ</p>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(o => {
+        const items = normalizeOrderItems(o);
+        const itemsHtml = items.length
+          ? `<div class="order-items">
+               ${items.map(i => `
+                 <div class="order-item-row">
+                   <span>${escapeHtml(i.name)}</span>
+                   <strong class="num" style="color:#0369a1;">x${i.quantity}</strong>
+                 </div>
+               `).join("")}
+             </div>`
+          : `<div style="font-size:12px; color:#94a3b8; margin-top:6px;">គ្មានបញ្ជីមុខម្ហូបលម្អិត</div>`;
+
+        return `
+          <div class="card" style="margin:0 0 10px; padding:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong class="num">Order #${escapeHtml(o.id)}</strong>
+              <span class="badge">${escapeHtml(o.status)}</span>
+            </div>
+            ${itemsHtml}
+            <div class="num" style="font-weight:800; color:#0284c7; margin-top:8px;">សរុប: $${Number(o.total_amount).toFixed(2)}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
     async function loadOrders() {
       const res = await fetch("/api/orders/" + USER_ID);
-      const { orders } = await res.json();
-      document.getElementById("orderList").innerHTML = orders.map(o => `
-        <div class="card" style="margin:0 0 10px; padding:12px;">
-          <div style="display:flex; justify-content:space-between;">
-            <strong class="num">Order #${o.id}</strong>
-            <span class="badge">${o.status}</span>
-          </div>
-          <div style="font-size:13px; color:#475569; margin-top:6px;">📍 ${o.delivery_address}</div>
-          <div class="num" style="font-weight:800; color:#0284c7; margin-top:4px;">សរុប: $${Number(o.total_amount).toFixed(2)}</div>
-        </div>
-      `).join("");
+      const data = await res.json();
+      allOrders = Array.isArray(data.orders) ? data.orders : [];
+      renderOrders();
     }
 
     loadHome();
