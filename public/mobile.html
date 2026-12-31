@@ -41,6 +41,14 @@
       position: sticky; top: 0; z-index: 10;
     }
     .loc-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .header-badges { display: flex; align-items: center; gap: 8px; }
+    .live-clock {
+      background: rgba(255,255,255,.2);
+      padding: 6px 10px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 700;
+    }
     .search-box {
       width: 100%; padding: 11px 14px; border-radius: 14px; border: none;
       outline: none; font-size: 14px; font-weight: 500; background: #fff; color: var(--text);
@@ -74,6 +82,19 @@
     .badge {
       display: inline-block; background: var(--blue-soft); color: var(--blue-dark);
       padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    }
+    /* របារនាទី / ETA Progress Bar */
+    .eta-wrap { margin-top: 8px; }
+    .eta-meta {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 12px; color: #475569; margin-bottom: 5px; font-weight: 600;
+    }
+    .eta-bar {
+      width: 100%; height: 7px; background: #e2e8f0; border-radius: 999px; overflow: hidden;
+    }
+    .eta-fill {
+      height: 100%; background: linear-gradient(90deg, #0ea5e9, #0284c7);
+      border-radius: 999px; transition: width 0.35s ease;
     }
     .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 14px; }
     .menu-item {
@@ -110,7 +131,10 @@
         <div style="font-size:11px; opacity:.85;">ដឹកជញ្ជូនទៅកាន់</div>
         <div style="font-weight:700; font-size:15px;">📍 Phnom Penh • AI Smart</div>
       </div>
-      <span style="background:rgba(255,255,255,.2); padding:6px 10px; border-radius:12px; font-size:12px; font-weight:700;">PRO</span>
+      <div class="header-badges">
+        <span id="liveClock" class="live-clock num">⏱️ --:--</span>
+        <span style="background:rgba(255,255,255,.2); padding:6px 10px; border-radius:12px; font-size:12px; font-weight:700;">PRO</span>
+      </div>
     </div>
     <input id="searchInput" class="search-box" placeholder="ស្វែងរកហាង ឬ មុខម្ហូប..." oninput="loadHome(this.value)" />
   </div>
@@ -156,14 +180,49 @@
 
   <script>
     const USER_ID = 1;
+    let ordersPollTimer = null;
+
+    function updateClock() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, "0");
+      const mm = String(now.getMinutes()).padStart(2, "0");
+      const el = document.getElementById("liveClock");
+      if (el) el.textContent = `⏱️ ${hh}:${mm}`;
+    }
+
+    function getOrderEtaInfo(order) {
+      const rawStatus = String(order.status || "").toUpperCase();
+      if (rawStatus === "DELIVERED" || rawStatus === "COMPLETED") {
+        return { label: "បានដឹកដល់", percent: 100 };
+      }
+      if (rawStatus === "CANCELLED") {
+        return { label: "បានបោះបង់", percent: 0 };
+      }
+      if (order.eta_minutes !== null && order.eta_minutes !== undefined && order.eta_minutes !== "") {
+        const mins = Math.max(0, Number(order.eta_minutes));
+        const pct = mins === 0 ? 100 : Math.max(15, Math.min(95, Math.round((1 - mins / 60) * 100)));
+        return { label: mins === 0 ? "បានដឹកដល់" : `ប្រមាណ ${mins} នាទី`, percent: pct };
+      }
+      if (rawStatus === "PREPARING") {
+        return { label: "កំពុងរៀបចំ (~25 នាទី)", percent: 45 };
+      }
+      return { label: "រង់ចាំ Admin កំណត់នាទី", percent: 20 };
+    }
 
     function switchTab(name) {
       ["home", "cart", "orders"].forEach(t => {
         document.getElementById("tab-" + t).classList.toggle("hidden", t !== name);
         document.getElementById("nav-" + t).classList.toggle("active", t === name);
       });
+      if (ordersPollTimer) {
+        clearInterval(ordersPollTimer);
+        ordersPollTimer = null;
+      }
       if (name === "cart") loadCart();
-      if (name === "orders") loadOrders();
+      if (name === "orders") {
+        loadOrders();
+        ordersPollTimer = setInterval(loadOrders, 5000);
+      }
     }
 
     async function loadHome(q = "") {
@@ -280,6 +339,8 @@
              </div>`
           : `<div style="margin-top:6px; font-size:12px; color:#64748b;">មិនមានបញ្ជីមុខម្ហូប</div>`;
 
+        const eta = getOrderEtaInfo(o);
+
         return `
           <div class="card" style="margin:0 0 10px; padding:12px;">
             <div style="display:flex; justify-content:space-between;">
@@ -287,12 +348,23 @@
               <span class="badge">${o.status}</span>
             </div>
             ${itemsHtml}
-            <div class="num" style="font-weight:800; color:#0284c7; margin-top:6px;">សរុប: $${Number(o.total_amount).toFixed(2)}</div>
+            <div class="eta-wrap">
+              <div class="eta-meta">
+                <span>របារនាទីដឹកជញ្ជូន</span>
+                <span class="num">${eta.label}</span>
+              </div>
+              <div class="eta-bar">
+                <div class="eta-fill" style="width:${eta.percent}%;"></div>
+              </div>
+            </div>
+            <div class="num" style="font-weight:800; color:#0284c7; margin-top:8px;">សរុប: $${Number(o.total_amount).toFixed(2)}</div>
           </div>
         `;
       }).join("");
     }
 
+    updateClock();
+    setInterval(updateClock, 60000);
     loadHome();
     loadCart();
   </script>
