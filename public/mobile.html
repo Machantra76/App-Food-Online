@@ -42,31 +42,13 @@
     }
     .loc-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
     .header-badges { display: flex; align-items: center; gap: 8px; }
-    .bell-btn {
-      position: relative;
+    .live-clock {
       background: rgba(255,255,255,.2);
-      border: none;
-      color: #fff;
-      width: 36px;
-      height: 36px;
+      padding: 6px 10px;
       border-radius: 12px;
-      font-size: 17px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
+      font-size: 12px;
+      font-weight: 700;
     }
-    .bell-dot {
-      position: absolute;
-      top: 6px;
-      right: 7px;
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: #f97316;
-      display: none;
-    }
-    .bell-dot.show { display: block; }
     .search-box {
       width: 100%; padding: 11px 14px; border-radius: 14px; border: none;
       outline: none; font-size: 14px; font-weight: 500; background: #fff; color: var(--text);
@@ -100,20 +82,6 @@
     .badge {
       display: inline-block; background: var(--blue-soft); color: var(--blue-dark);
       padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
-    }
-    /* របារត្រងប្រវត្តិការកុម្ម៉ង់ */
-    .filter-row {
-      display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 10px;
-      scrollbar-width: none;
-    }
-    .filter-row::-webkit-scrollbar { display: none; }
-    .filter-chip {
-      border: 1px solid #bae6fd; background: #fff; color: var(--blue-dark);
-      padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
-      white-space: nowrap; cursor: pointer;
-    }
-    .filter-chip.active {
-      background: var(--blue); color: #fff; border-color: var(--blue);
     }
     /* របារនាទី / ETA Progress Bar */
     .eta-wrap { margin-top: 8px; }
@@ -153,11 +121,6 @@
       width: 100%; padding: 13px; border: none; border-radius: 14px;
       background: var(--blue); color: #fff; font-weight: 700; font-size: 15px; cursor: pointer;
     }
-    .notif-panel {
-      position: fixed; top: 72px; right: 14px; width: min(320px, calc(100vw - 28px));
-      background: #fff; border-radius: 16px; box-shadow: 0 12px 30px rgba(15, 23, 42, 0.22);
-      padding: 12px; z-index: 30; border: 1px solid #dbeafe;
-    }
     .hidden { display: none; }
   </style>
 </head>
@@ -169,22 +132,11 @@
         <div style="font-weight:700; font-size:15px;">📍 Phnom Penh • AI Smart</div>
       </div>
       <div class="header-badges">
-        <button id="bellBtn" class="bell-btn" onclick="toggleNotifications()" aria-label="Notifications">
-          🔔
-          <span id="bellDot" class="bell-dot"></span>
-        </button>
+        <span id="liveClock" class="live-clock num">⏱️ --:--</span>
+        <span style="background:rgba(255,255,255,.2); padding:6px 10px; border-radius:12px; font-size:12px; font-weight:700;">PRO</span>
       </div>
     </div>
     <input id="searchInput" class="search-box" placeholder="ស្វែងរកហាង ឬ មុខម្ហូប..." oninput="loadHome(this.value)" />
-  </div>
-
-  <!-- Notification Panel -->
-  <div id="notifPanel" class="notif-panel hidden">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-      <strong style="color:var(--blue-dark); font-size:14px;">ការជូនដំណឹង</strong>
-      <button onclick="toggleNotifications()" style="background:none;border:none;font-size:16px;cursor:pointer;color:#64748b;">✕</button>
-    </div>
-    <div id="notifList" style="font-size:12px; color:#334155; max-height:220px; overflow-y:auto;"></div>
   </div>
 
   <!-- TAB: HOME -->
@@ -216,21 +168,7 @@
 
   <!-- TAB: ORDERS -->
   <div id="tab-orders" class="hidden" style="padding:14px;">
-    <div class="section-title" style="margin:0 0 10px;">ប្រវត្តិការកុម្ម៉ង់</div>
-    <input
-      id="orderSearchInput"
-      class="search-box"
-      style="margin-bottom:10px; border:1px solid #cbd5e1;"
-      placeholder="ស្វែងរកលេខ Order ឬ ឈ្មោះមុខម្ហូប..."
-      oninput="renderOrders()"
-    />
-    <div id="orderFilterRow" class="filter-row">
-      <button class="filter-chip active" data-filter="ALL" onclick="setOrderFilter('ALL')">ទាំងអស់</button>
-      <button class="filter-chip" data-filter="PENDING" onclick="setOrderFilter('PENDING')">រង់ចាំ</button>
-      <button class="filter-chip" data-filter="PREPARING" onclick="setOrderFilter('PREPARING')">កំពុងរៀបចំ</button>
-      <button class="filter-chip" data-filter="DELIVERED" onclick="setOrderFilter('DELIVERED')">បានដឹកដល់</button>
-      <button class="filter-chip" data-filter="CANCELLED" onclick="setOrderFilter('CANCELLED')">បានបោះបង់</button>
-    </div>
+    <div class="section-title" style="margin:0 0 12px;">ប្រវត្តិការកុម្ម៉ង់</div>
     <div id="orderList"></div>
   </div>
 
@@ -243,70 +181,13 @@
   <script>
     const USER_ID = 1;
     let ordersPollTimer = null;
-    let etaTickTimer = null;
-    let cachedOrders = [];
-    let currentOrderFilter = "ALL";
-    let unreadNotifCount = 0;
 
-    function toggleNotifications() {
-      const panel = document.getElementById("notifPanel");
-      const isHidden = panel.classList.toggle("hidden");
-      if (!isHidden) {
-        unreadNotifCount = 0;
-        document.getElementById("bellDot").classList.remove("show");
-        loadNotifications();
-      }
-    }
-
-    async function loadNotifications() {
-      try {
-        const res = await fetch("/api/orders/" + USER_ID);
-        const data = await res.json();
-        const orders = Array.isArray(data) ? data : (data.orders || []);
-        const listEl = document.getElementById("notifList");
-        if (!orders.length) {
-          listEl.innerHTML = `<div style="padding:8px 0;color:#64748b;">មិនទាន់មានការជូនដំណឹងថ្មីទេ។</div>`;
-          return;
-        }
-        listEl.innerHTML = orders.slice(0, 8).map(o => {
-          const eta = getOrderEtaInfo(o);
-          return `
-            <div style="padding:8px 0;border-bottom:1px solid #f1f5f9;">
-              <div style="font-weight:700;color:#0f172a;">Order #${o.id} • ${o.status || "PENDING"}</div>
-              <div style="color:#0284c7;">${eta.label}</div>
-            </div>
-          `;
-        }).join("");
-      } catch {
-        document.getElementById("notifList").innerHTML = `<div style="padding:8px 0;color:#64748b;">មិនអាចទាញការជូនដំណឹងបានទេ។</div>`;
-      }
-    }
-
-    function getRawEtaMinutes(order) {
-      const candidates = [
-        order.eta_minutes,
-        order.etaMinutes,
-        order.delivery_minutes,
-        order.deliveryMinutes,
-        order.estimated_minutes,
-        order.eta
-      ];
-      for (const val of candidates) {
-        if (val !== null && val !== undefined && val !== "") {
-          const num = Number(val);
-          if (!Number.isNaN(num)) return Math.max(0, num);
-        }
-      }
-      return null;
-    }
-
-    function getRemainingMinutes(order, baseMins) {
-      const timeSource = order.eta_updated_at || order.updated_at || order.updatedAt || order.created_at || order.createdAt;
-      if (!timeSource) return baseMins;
-      const ts = new Date(timeSource).getTime();
-      if (Number.isNaN(ts)) return baseMins;
-      const elapsedMins = Math.max(0, (Date.now() - ts) / 60000);
-      return Math.max(0, Math.ceil(baseMins - elapsedMins));
+    function updateClock() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, "0");
+      const mm = String(now.getMinutes()).padStart(2, "0");
+      const el = document.getElementById("liveClock");
+      if (el) el.textContent = `⏱️ ${hh}:${mm}`;
     }
 
     function getOrderEtaInfo(order) {
@@ -317,43 +198,15 @@
       if (rawStatus === "CANCELLED") {
         return { label: "បានបោះបង់", percent: 0 };
       }
-
-      const baseMins = getRawEtaMinutes(order);
-      if (baseMins !== null) {
-        const remaining = getRemainingMinutes(order, baseMins);
-        const denom = Math.max(baseMins, 15);
-        const pct = remaining === 0 ? 100 : Math.max(12, Math.min(95, Math.round((1 - remaining / denom) * 100)));
-        return {
-          label: remaining === 0 ? "បានដឹកដល់" : `ប្រមាណ ${remaining} នាទី`,
-          percent: pct
-        };
+      if (order.eta_minutes !== null && order.eta_minutes !== undefined && order.eta_minutes !== "") {
+        const mins = Math.max(0, Number(order.eta_minutes));
+        const pct = mins === 0 ? 100 : Math.max(15, Math.min(95, Math.round((1 - mins / 60) * 100)));
+        return { label: mins === 0 ? "បានដឹកដល់" : `ប្រមាណ ${mins} នាទី`, percent: pct };
       }
-
-      if (rawStatus === "PREPARING" || rawStatus === "COOKING") {
+      if (rawStatus === "PREPARING") {
         return { label: "កំពុងរៀបចំ (~25 នាទី)", percent: 45 };
       }
-      if (rawStatus === "ON_THE_WAY" || rawStatus === "DELIVERING") {
-        return { label: "កំពុងដឹកជញ្ជូន (~10 នាទី)", percent: 78 };
-      }
       return { label: "រង់ចាំ Admin កំណត់នាទី", percent: 20 };
-    }
-
-    function setOrderFilter(filterKey) {
-      currentOrderFilter = filterKey;
-      document.querySelectorAll("#orderFilterRow .filter-chip").forEach(btn => {
-        btn.classList.toggle("active", btn.dataset.filter === filterKey);
-      });
-      renderOrders();
-    }
-
-    function matchesOrderFilter(order, filterKey) {
-      if (filterKey === "ALL") return true;
-      const st = String(order.status || "").toUpperCase();
-      if (filterKey === "PENDING") return st === "PENDING" || st === "NEW" || st === "CONFIRMED";
-      if (filterKey === "PREPARING") return st === "PREPARING" || st === "COOKING" || st === "ON_THE_WAY" || st === "DELIVERING";
-      if (filterKey === "DELIVERED") return st === "DELIVERED" || st === "COMPLETED";
-      if (filterKey === "CANCELLED") return st === "CANCELLED" || st === "CANCELED";
-      return st === filterKey;
     }
 
     function switchTab(name) {
@@ -365,15 +218,10 @@
         clearInterval(ordersPollTimer);
         ordersPollTimer = null;
       }
-      if (etaTickTimer) {
-        clearInterval(etaTickTimer);
-        etaTickTimer = null;
-      }
       if (name === "cart") loadCart();
       if (name === "orders") {
         loadOrders();
         ordersPollTimer = setInterval(loadOrders, 5000);
-        etaTickTimer = setInterval(renderOrders, 30000);
       }
     }
 
@@ -394,7 +242,7 @@
           </div>
         `).join("");
 
-      document.getElementById("menuList").innerHTML = (data.menu || []).map(m => `
+      document.getElementById("menuList").innerHTML = data.menu.map(m => `
         <div class="menu-item">
           <img src="${m.image_url}" alt="${m.name}" />
           <button class="add-btn" onclick="addCart(${m.id})">+</button>
@@ -403,7 +251,7 @@
         </div>
       `).join("");
 
-      document.getElementById("restList").innerHTML = (data.restaurants || []).map(r => `
+      document.getElementById("restList").innerHTML = data.restaurants.map(r => `
         <div class="card">
           <img src="${r.image_url}" alt="${r.name}" />
           <div class="card-body">
@@ -431,10 +279,9 @@
 
     async function loadCart() {
       const res = await fetch("/api/cart/" + USER_ID);
-      const data = await res.json();
-      const items = Array.isArray(data) ? data : (data.items || []);
-      const count = items.reduce((s, i) => s + Number(i.quantity || 0), 0);
-      const total = items.reduce((s, i) => s + Number(i.price || 0) * Number(i.quantity || 0), 0);
+      const { items } = await res.json();
+      const count = items.reduce((s, i) => s + i.quantity, 0);
+      const total = items.reduce((s, i) => s + Number(i.price) * i.quantity, 0);
       document.getElementById("cartBadge").textContent = count;
       document.getElementById("cartTotal").textContent = "$" + total.toFixed(2);
 
@@ -470,31 +317,10 @@
       }
     }
 
-    function renderOrders() {
-      const q = (document.getElementById("orderSearchInput")?.value || "").trim().toLowerCase();
-      const filtered = cachedOrders.filter(o => {
-        if (!matchesOrderFilter(o, currentOrderFilter)) return false;
-        if (!q) return true;
-        const items = Array.isArray(o.items)
-          ? o.items
-          : Array.isArray(o.order_items)
-            ? o.order_items
-            : Array.isArray(o.lines)
-              ? o.lines
-              : [];
-        const itemText = items.map(it => it.name || it.menu_name || it.menuItemName || "").join(" ").toLowerCase();
-        return String(o.id || "").toLowerCase().includes(q)
-          || String(o.status || "").toLowerCase().includes(q)
-          || itemText.includes(q);
-      });
-
-      const listEl = document.getElementById("orderList");
-      if (!filtered.length) {
-        listEl.innerHTML = `<p style="color:#64748b; text-align:center; padding:18px 0;">មិនមានប្រវត្តិការកុម្ម៉ង់តាមលក្ខខណ្ឌនេះទេ។</p>`;
-        return;
-      }
-
-      listEl.innerHTML = filtered.map(o => {
+    async function loadOrders() {
+      const res = await fetch("/api/orders/" + USER_ID);
+      const { orders } = await res.json();
+      document.getElementById("orderList").innerHTML = orders.map(o => {
         const items = Array.isArray(o.items)
           ? o.items
           : Array.isArray(o.order_items)
@@ -517,9 +343,9 @@
 
         return `
           <div class="card" style="margin:0 0 10px; padding:12px;">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div style="display:flex; justify-content:space-between;">
               <strong class="num">Order #${o.id}</strong>
-              <span class="badge">${o.status || "PENDING"}</span>
+              <span class="badge">${o.status}</span>
             </div>
             ${itemsHtml}
             <div class="eta-wrap">
@@ -531,31 +357,14 @@
                 <div class="eta-fill" style="width:${eta.percent}%;"></div>
               </div>
             </div>
-            <div class="num" style="font-weight:800; color:#0284c7; margin-top:8px;">សរុប: $${Number(o.total_amount || 0).toFixed(2)}</div>
+            <div class="num" style="font-weight:800; color:#0284c7; margin-top:8px;">សរុប: $${Number(o.total_amount).toFixed(2)}</div>
           </div>
         `;
       }).join("");
     }
 
-    async function loadOrders() {
-      try {
-        const res = await fetch("/api/orders/" + USER_ID);
-        const data = await res.json();
-        const nextOrders = Array.isArray(data) ? data : (data.orders || []);
-        const prevSig = JSON.stringify(cachedOrders.map(o => [o.id, o.status, getRawEtaMinutes(o)]));
-        const nextSig = JSON.stringify(nextOrders.map(o => [o.id, o.status, getRawEtaMinutes(o)]));
-
-        if (cachedOrders.length && prevSig !== nextSig && document.getElementById("notifPanel").classList.contains("hidden")) {
-          unreadNotifCount += 1;
-          document.getElementById("bellDot").classList.add("show");
-        }
-        cachedOrders = nextOrders;
-        renderOrders();
-      } catch {
-        document.getElementById("orderList").innerHTML = `<p style="color:#64748b;">មិនអាចផ្ទុកប្រវត្តិការកុម្ម៉ង់បានទេ។</p>`;
-      }
-    }
-
+    updateClock();
+    setInterval(updateClock, 60000);
     loadHome();
     loadCart();
   </script>
