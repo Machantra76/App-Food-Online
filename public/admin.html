@@ -108,6 +108,21 @@
       padding: 7px 11px; border-radius: 10px; font-weight: 700; font-size: 12px; cursor: pointer;
     }
     .hint { font-size: 11px; color: #64748b; margin-top: 4px; }
+    .customer-box {
+      width: 100%;
+      background: #f0f9ff;
+      border: 1px solid #bae6fd;
+      border-radius: 12px;
+      padding: 8px 10px;
+      font-size: 12px;
+      color: #0f172a;
+      line-height: 1.5;
+    }
+    .map-link {
+      color: #0284c7;
+      font-weight: 700;
+      text-decoration: underline;
+    }
   </style>
 </head>
 <body>
@@ -259,6 +274,14 @@
     const ETA_OPTIONS = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60];
     const ETA_STORAGE_KEY = "bluebite_order_etas";
 
+    function escapeHtml(val) {
+      return String(val ?? "")
+        .replace(/&/g, "&")
+        .replace(/</g, "<")
+        .replace(/>/g, ">")
+        .replace(/"/g, """);
+    }
+
     function getStoredEtas() {
       try {
         return JSON.parse(localStorage.getItem(ETA_STORAGE_KEY) || "{}");
@@ -327,51 +350,110 @@
       reader.readAsDataURL(file);
     }
 
-    async function loadOrdersAdmin() {
-      const res = await fetch("/api/orders");
-      if (!res.ok) return;
-      const { orders } = await res.json();
-      const storedEtas = getStoredEtas();
+    function renderOrderCustomerInfo(o) {
+      const name = o.resolved_customer_name ?? o.customer_name ?? o.customer?.name ?? "មិនទាន់មានឈ្មោះ";
+      const phone = o.resolved_customer_phone ?? o.customer_phone ?? o.customer?.phone ?? "មិនទាន់មានលេខទូរស័ព្ទ";
+      const address = o.resolved_customer_address ?? o.customer_address ?? o.delivery_address ?? "មិនទាន់មាន Address";
+      const lat = o.resolved_gps_lat ?? o.gps_lat ?? o.gps?.lat ?? o.customer?.gps?.lat;
+      const lng = o.resolved_gps_lng ?? o.gps_lng ?? o.gps?.lng ?? o.customer?.gps?.lng;
+      const acc = o.resolved_gps_accuracy ?? o.gps_accuracy ?? o.gps?.accuracy ?? o.customer?.gps?.accuracy;
 
-      if (orders.length) {
-        const newestId = orders[0].id;
-        if (lastOrderId !== null && newestId > lastOrderId) {
-          playBeep();
-          showToast(`🔔 មាន Order ថ្មី #${newestId}!`);
-        }
-        lastOrderId = newestId;
-      }
+      const hasGps = lat !== null && lat !== undefined && lng !== null && lng !== undefined
+        && lat !== "" && lng !== ""
+        && Number.isFinite(Number(lat)) && Number.isFinite(Number(lng));
+      const latNum = hasGps ? Number(lat) : null;
+      const lngNum = hasGps ? Number(lng) : null;
+      const mapUrl = hasGps ? `https://maps.google.com/?q=${latNum},${lngNum}` : "";
+      const accText = acc !== null && acc !== undefined && Number.isFinite(Number(acc))
+        ? ` (±${Math.round(Number(acc))}m)`
+        : "";
 
-      document.getElementById("orderCount").textContent = orders.length;
-      document.getElementById("adminOrders").innerHTML = orders.length
-        ? orders.map(o => {
-          const currentEta = Number(o.eta_minutes ?? storedEtas[String(o.id)] ?? "");
-          return `
-          <div class="item-row" style="align-items:flex-start; flex-direction:column; gap:6px;">
-            <div style="width:100%; display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
-              <strong>Order #${o.id} • $${Number(o.total_amount).toFixed(2)}</strong>
-              <div style="display:flex; gap:6px; align-items:center;">
-                <select onchange="updateOrderEta(${o.id}, this.value, '${o.status}')" style="width:auto; padding:5px 8px; font-size:12px;">
-                  <option value="">⏱️ នាទី</option>
-                  ${ETA_OPTIONS.map(m =>
-                    `<option value="${m}" ${currentEta === m ? "selected" : ""}>${m} នាទី</option>`
-                  ).join("")}
-                </select>
-                <select onchange="updateOrderStatus(${o.id}, this.value)" style="width:auto; padding:5px 8px; font-size:12px;">
-                  ${["CONFIRMED", "PREPARING", "DELIVERED", "CANCELLED"].map(st =>
-                    `<option value="${st}" ${o.status === st ? "selected" : ""}>${st}</option>`
-                  ).join("")}
-                </select>
-              </div>
-            </div>
-            <div style="font-size:12px; color:#475569;">📍 ${o.delivery_address}</div>
-            <div style="font-size:12px; color:#0369a1;">
-              ${(o.items || []).map(i => `${i.name} x${i.quantity}`).join(", ")}
-            </div>
+      return `
+        <div class="customer-box">
+          <div>👤 <strong>ឈ្មោះ:</strong> ${escapeHtml(name)} • 📞 <strong>ទូរស័ព្ទ:</strong> ${escapeHtml(phone)}</div>
+          <div>📍 <strong>Address:</strong> ${escapeHtml(address)}</div>
+          <div>
+            🛰️ <strong>GPS:</strong> ${
+              hasGps
+                ? `${latNum.toFixed(5)}, ${lngNum.toFixed(5)}${accText} • <a class="map-link" href="${mapUrl}" target="_blank" rel="noopener noreferrer">បើក Google Maps</a>`
+                : "មិនមាន GPS"
+            }
           </div>
-        `;
-        }).join("")
-        : `<p style="color:#64748b; font-size:13px;">មិនទាន់មាន Order ទេ</p>`;
+        </div>
+      `;
+    }
+
+    async function loadOrdersAdmin() {
+      try {
+        const res = await fetch("/api/orders");
+        if (!res.ok) return;
+        const { orders } = await res.json();
+        const storedEtas = getStoredEtas();
+
+        if (orders.length) {
+          const newestId = orders[0].id;
+          if (lastOrderId !== null && newestId > lastOrderId) {
+            playBeep();
+            showToast(`🔔 មាន Order ថ្មី #${newestId}!`);
+          }
+          lastOrderId = newestId;
+        }
+
+        const container = document.getElementById("adminOrders");
+        document.getElementById("orderCount").textContent = orders.length;
+        container.innerHTML = "";
+
+        if (!orders.length) {
+          container.innerHTML = `<p style="color:#64748b; font-size:13px;">មិនទាន់មាន Order ទេ</p>`;
+          return;
+        }
+
+        for (const o of orders) {
+          const currentEta = Number(o.eta_minutes ?? storedEtas[String(o.id)] ?? "");
+          const row = document.createElement("div");
+          row.className = "item-row";
+          row.style.cssText = "align-items:flex-start; flex-direction:column; gap:6px;";
+
+          const top = document.createElement("div");
+          top.style.cssText = "width:100%; display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;";
+
+          const title = document.createElement("strong");
+          title.textContent = `Order #${o.id} • $${Number(o.total_amount).toFixed(2)}`;
+
+          const controls = document.createElement("div");
+          controls.style.cssText = "display:flex; gap:6px; align-items:center;";
+
+          const etaSelect = document.createElement("select");
+          etaSelect.style.cssText = "width:auto; padding:5px 8px; font-size:12px;";
+          etaSelect.innerHTML = `<option value="">⏱️ នាទី</option>` + ETA_OPTIONS.map(m =>
+            `<option value="${m}" ${currentEta === m ? "selected" : ""}>${m} នាទី</option>`
+          ).join("");
+          etaSelect.addEventListener("change", () => updateOrderEta(o.id, etaSelect.value, o.status));
+
+          const statusSelect = document.createElement("select");
+          statusSelect.style.cssText = "width:auto; padding:5px 8px; font-size:12px;";
+          statusSelect.innerHTML = ["CONFIRMED", "PREPARING", "DELIVERED", "CANCELLED"].map(st =>
+            `<option value="${st}" ${o.status === st ? "selected" : ""}>${st}</option>`
+          ).join("");
+          statusSelect.addEventListener("change", () => updateOrderStatus(o.id, statusSelect.value));
+
+          controls.append(etaSelect, statusSelect);
+          top.append(title, controls);
+
+          const customerWrap = document.createElement("div");
+          customerWrap.style.width = "100%";
+          customerWrap.innerHTML = renderOrderCustomerInfo(o);
+
+          const itemsDiv = document.createElement("div");
+          itemsDiv.style.cssText = "font-size:12px; color:#0369a1;";
+          itemsDiv.textContent = (o.items || []).map(i => `${i.name} x${i.quantity}`).join(", ");
+
+          row.append(top, customerWrap, itemsDiv);
+          container.appendChild(row);
+        }
+      } catch (err) {
+        console.error("loadOrdersAdmin error:", err);
+      }
     }
 
     async function updateOrderEta(id, etaMinutes, status) {
@@ -408,63 +490,68 @@
     }
 
     async function loadData() {
-      const res = await fetch("/api/home");
-      const data = await res.json();
+      try {
+        const res = await fetch("/api/home");
+        if (!res.ok) return;
+        const data = await res.json();
 
-      const restSel = document.getElementById("restaurantSelect");
-      restSel.innerHTML = data.restaurants.length
-        ? data.restaurants.map(r => `<option value="${r.id}">${r.name} (${r.cuisine})</option>`).join("")
-        : `<option value="">សូមបង្កើតហាងជាមុន</option>`;
+        const restSel = document.getElementById("restaurantSelect");
+        restSel.innerHTML = data.restaurants.length
+          ? data.restaurants.map(r => `<option value="${r.id}">${escapeHtml(r.name)} (${escapeHtml(r.cuisine)})</option>`).join("")
+          : `<option value="">សូមបង្កើតហាងជាមុន</option>`;
 
-      const catSel = document.getElementById("categorySelect");
-      catSel.innerHTML =
-        `<option value="">-- ជ្រើសរើស Category --</option>` +
-        (data.categories || []).map(c => `<option value="${c.id}">${c.name}</option>`).join("");
+        const catSel = document.getElementById("categorySelect");
+        catSel.innerHTML =
+          `<option value="">-- ជ្រើសរើស Category --</option>` +
+          (data.categories || []).map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join("");
 
-      const cats = data.categories || [];
-      document.getElementById("catCount").textContent = cats.length;
-      document.getElementById("catList").innerHTML = cats.length
-        ? cats.map(c => `
-          <div class="item-row">
-            <img src="${c.image_url}" alt="${c.name}" />
-            <div style="flex:1;">
-              <div style="font-weight:700; font-size:14px;">${c.name}</div>
-            </div>
-            <button class="del-btn" onclick="deleteCategory(${c.id})">លុប</button>
-          </div>
-        `).join("")
-        : `<p style="color:#64748b; font-size:13px;">មិនទាន់មាន Category ទេ</p>`;
-
-      document.getElementById("restCount").textContent = data.restaurants.length;
-      document.getElementById("restList").innerHTML = data.restaurants.length
-        ? data.restaurants.map(r => `
-          <div class="item-row">
-            <img src="${r.image_url}" alt="${r.name}" />
-            <div style="flex:1;">
-              <div style="font-weight:700; font-size:14px;">${r.name}</div>
-              <div style="color:#64748b; font-size:12px;">${r.cuisine} • ⭐ ${r.rating}</div>
-            </div>
-            <button class="del-btn" onclick="deleteRestaurant(${r.id})">លុប</button>
-          </div>
-        `).join("")
-        : `<p style="color:#64748b; font-size:13px;">មិនទាន់មានហាងអាហារណែនាំទេ</p>`;
-
-      document.getElementById("menuCount").textContent = data.menu.length;
-      document.getElementById("menuList").innerHTML = data.menu.length
-        ? data.menu.map(m => `
-          <div class="item-row">
-            <img src="${m.image_url}" alt="${m.name}" />
-            <div style="flex:1;">
-              <div style="font-weight:700; font-size:14px;">${m.name}</div>
-              <div style="color:#0284c7; font-weight:800; font-size:13px;">
-                $${Number(m.price).toFixed(2)}
-                ${m.category_name ? ` • <span style="color:#475569; font-weight:600;">${m.category_name}</span>` : ""}
+        const cats = data.categories || [];
+        document.getElementById("catCount").textContent = cats.length;
+        document.getElementById("catList").innerHTML = cats.length
+          ? cats.map(c => `
+            <div class="item-row">
+              <img src="${c.image_url}" alt="${escapeHtml(c.name)}" />
+              <div style="flex:1;">
+                <div style="font-weight:700; font-size:14px;">${escapeHtml(c.name)}</div>
               </div>
+              <button class="del-btn" onclick="deleteCategory(${c.id})">លុប</button>
             </div>
-            <button class="del-btn" onclick="deleteMenuItem(${m.id})">លុប</button>
-          </div>
-        `).join("")
-        : `<p style="color:#64748b; font-size:13px;">មិនទាន់មានមុខទំនិញទេ</p>`;
+          `).join("")
+          : `<p style="color:#64748b; font-size:13px;">មិនទាន់មាន Category ទេ</p>`;
+
+        document.getElementById("restCount").textContent = data.restaurants.length;
+        document.getElementById("restList").innerHTML = data.restaurants.length
+          ? data.restaurants.map(r => `
+            <div class="item-row">
+              <img src="${r.image_url}" alt="${escapeHtml(r.name)}" />
+              <div style="flex:1;">
+                <div style="font-weight:700; font-size:14px;">${escapeHtml(r.name)}</div>
+                <div style="color:#64748b; font-size:12px;">${escapeHtml(r.cuisine)} • ⭐ ${r.rating}</div>
+              </div>
+              <button class="del-btn" onclick="deleteRestaurant(${r.id})">លុប</button>
+            </div>
+          `).join("")
+          : `<p style="color:#64748b; font-size:13px;">មិនទាន់មានហាងអាហារណែនាំទេ</p>`;
+
+        document.getElementById("menuCount").textContent = data.menu.length;
+        document.getElementById("menuList").innerHTML = data.menu.length
+          ? data.menu.map(m => `
+            <div class="item-row">
+              <img src="${m.image_url}" alt="${escapeHtml(m.name)}" />
+              <div style="flex:1;">
+                <div style="font-weight:700; font-size:14px;">${escapeHtml(m.name)}</div>
+                <div style="color:#0284c7; font-weight:800; font-size:13px;">
+                  $${Number(m.price).toFixed(2)}
+                  ${m.category_name ? ` • <span style="color:#475569; font-weight:600;">${escapeHtml(m.category_name)}</span>` : ""}
+                </div>
+              </div>
+              <button class="del-btn" onclick="deleteMenuItem(${m.id})">លុប</button>
+            </div>
+          `).join("")
+          : `<p style="color:#64748b; font-size:13px;">មិនទាន់មានមុខទំនិញទេ</p>`;
+      } catch (err) {
+        console.error("loadData error:", err);
+      }
     }
 
     async function addCategory(e) {
