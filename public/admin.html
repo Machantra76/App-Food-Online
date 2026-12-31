@@ -20,11 +20,18 @@
     input, select { width: 100%; padding: 11px 12px; border-radius: 12px; border: 1.5px solid #cbd5e1; font-size: 14px; outline: none; background: #f8fafc; }
     input:focus, select:focus { border-color: var(--blue); background: #fff; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .file-row { display: flex; gap: 8px; align-items: center; }
+    .file-btn { padding: 11px 12px; border-radius: 12px; border: 1.5px solid var(--blue); background: #e0f2fe; color: var(--blue-dark); font-weight: 700; font-size: 13px; white-space: nowrap; cursor: pointer; }
+    .preview-img { display: none; width: 100%; max-height: 170px; object-fit: cover; border-radius: 12px; margin-top: 8px; }
     .btn { width: 100%; margin-top: 14px; padding: 13px; border: none; border-radius: 14px; background: var(--blue); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
+    .btn:active { background: var(--blue-dark); }
     .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 999px; font-size: 13px; font-weight: 600; display: none; z-index: 50; }
     .item-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #e2e8f0; gap: 10px; }
     .item-row:last-child { border-bottom: none; }
+    .item-row img { width: 52px; height: 52px; border-radius: 12px; object-fit: cover; }
+    .del-btn { background: #fee2e2; color: var(--danger); border: none; padding: 7px 11px; border-radius: 10px; font-weight: 700; font-size: 12px; cursor: pointer; }
     .save-eta-btn { border: none; background: var(--blue); color: #fff; padding: 6px 10px; border-radius: 9px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .hint { font-size: 11px; color: #64748b; margin-top: 4px; }
   </style>
 </head>
 <body>
@@ -37,6 +44,7 @@
   </div>
 
   <div class="container">
+    <!-- LIVE ORDERS -->
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
         <h2 style="margin:0;">🔔 ការកុម្ម៉ង់ថ្មីពី Mobile (<span id="orderCount">0</span>)</h2>
@@ -45,37 +53,143 @@
       <div id="adminOrders">កំពុងរង់ចាំ Order...</div>
     </div>
 
+    <!-- FORM 1: មុខម្ហូបថ្មី + Category -->
     <div class="card">
-      <h2>🍔 បញ្ចូលមុខម្ហូបថ្មី</h2>
-      <form onsubmit="addMenuItem(event)">
-        <label>ហាង</label>
+      <h2>🍔 បញ្ចូលមុខម្ហូប / ទំនិញថ្មី</h2>
+      <form id="menuForm" onsubmit="addMenuItem(event)">
+        <label>ជ្រើសរើសហាង</label>
         <select id="restaurantSelect" required></select>
-        <label>Category</label>
-        <input id="catNameInline" placeholder="ឧ. Drinks" />
-        <label>ឈ្មោះមុខម្ហូប</label>
-        <input id="itemName" required />
+
+        <label>Category មានស្រាប់ (ឬទុកទទេដើម្បីបង្កើតថ្មីខាងក្រោម)</label>
+        <select id="categorySelect">
+          <option value="">-- ជ្រើសរើស Category --</option>
+        </select>
+
         <div class="row">
-          <div><label>តម្លៃ ($)</label><input id="itemPrice" type="number" step="0.01" required /></div>
-          <div><label>នាទីរៀបចំ (បើមាន)</label><input id="itemPrep" type="number" min="1" placeholder="កំណត់ដោយដៃ" /></div>
+          <div>
+            <label>Category ថ្មី (បើមាន)</label>
+            <input id="catNameInline" placeholder="ឧ. Drinks / Desserts" />
+          </div>
+          <div>
+            <label>រូបភាព Category (URL ឬ Choose File)</label>
+            <div class="file-row">
+              <input id="catImgInline" type="text" placeholder="https://..." style="flex:1;" />
+              <input id="catFileInline" type="file" accept="image/*" style="display:none;" onchange="handleImageFile(this, 'catImgInline', 'catPreviewInline')" />
+              <button type="button" class="file-btn" onclick="document.getElementById('catFileInline').click()">📁</button>
+            </div>
+          </div>
         </div>
-        <label>Image URL</label>
-        <input id="itemImg" placeholder="https://..." />
-        <button class="btn" type="submit">រក្សាទុក</button>
+        <img id="catPreviewInline" class="preview-img" src="" alt="Category Preview" />
+        <div class="hint">ពេលលុបមុខទំនិញនេះ ប្រព័ន្ធនឹងលុប Category របស់វាផងដែរ បើគ្មានមុខទំនិញផ្សេងប្រើ។</div>
+
+        <label>ឈ្មោះមុខម្ហូប / ទំនិញ</label>
+        <input id="itemName" placeholder="ឧ. Iced Blue Latte ឬ Beef Burger" required />
+
+        <div class="row">
+          <div>
+            <label>តម្លៃលក់ ($)</label>
+            <input id="itemPrice" type="number" step="0.01" placeholder="4.50" required />
+          </div>
+          <div>
+            <label>តម្លៃដើម ($ - បើមាន)</label>
+            <input id="itemOrigPrice" type="number" step="0.01" placeholder="5.50" />
+          </div>
+        </div>
+
+        <label>រយៈពេលរៀបចំ (នាទី - បើមាន)</label>
+        <input id="itemPrep" type="number" min="1" placeholder="កំណត់ដោយដៃ" />
+
+        <label>រូបភាពមុខម្ហូប (Image URL ឬ Choose File)</label>
+        <div class="file-row">
+          <input id="itemImg" type="text" placeholder="https://... ឬ ជ្រើសរើសរូបភាព" style="flex:1;" />
+          <input id="itemFile" type="file" accept="image/*" style="display:none;" onchange="handleImageFile(this, 'itemImg', 'itemPreview')" />
+          <button type="button" class="file-btn" onclick="document.getElementById('itemFile').click()">📁 Choose File</button>
+        </div>
+        <img id="itemPreview" class="preview-img" src="" alt="Preview" />
+
+        <button class="btn" type="submit">រក្សាទុកទៅ Neon Cloud DB</button>
       </form>
     </div>
 
+    <!-- FORM 2: Category -->
+    <div class="card">
+      <h2>🗂️ បន្ថែម Category ថ្មី</h2>
+      <form id="catForm" onsubmit="addCategory(event)">
+        <label>ឈ្មោះ Category</label>
+        <input id="catName" placeholder="ឧ. Coffee / Noodles / Snacks" required />
+
+        <label>រូបភាព Category (Image URL ឬ Choose File)</label>
+        <div class="file-row">
+          <input id="catImg" type="text" placeholder="https://... ឬ ជ្រើសរើសរូបភាព" style="flex:1;" />
+          <input id="catFile" type="file" accept="image/*" style="display:none;" onchange="handleImageFile(this, 'catImg', 'catPreview')" />
+          <button type="button" class="file-btn" onclick="document.getElementById('catFile').click()">📁 Choose File</button>
+        </div>
+        <img id="catPreview" class="preview-img" src="" alt="Preview" />
+
+        <button class="btn" type="submit">រក្សាទុក Category</button>
+      </form>
+    </div>
+
+    <!-- FORM 3: ហាងថ្មី -->
     <div class="card">
       <h2>🏪 បន្ថែមហាងថ្មី</h2>
-      <form onsubmit="addRestaurant(event)">
-        <label>ឈ្មោះហាង</label><input id="restName" required />
-        <label>ប្រភេទ</label><input id="restCuisine" required />
-        <label>Image URL</label><input id="restImg" placeholder="https://..." />
-        <button class="btn" type="submit">បង្កើតហាង</button>
+      <form id="restForm" onsubmit="addRestaurant(event)">
+        <label>ឈ្មោះហាង</label>
+        <input id="restName" placeholder="ឧ. BlueBite Coffee & Bakery" required />
+
+        <div class="row">
+          <div>
+            <label>ប្រភេទ (Cuisine)</label>
+            <input id="restCuisine" placeholder="Burgers / Asian / Pizza" required />
+          </div>
+          <div>
+            <label>Promotion Tag</label>
+            <input id="restPromo" placeholder="Free Delivery / 20% OFF" />
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label>រយៈពេលដឹក (នាទី - បើមាន)</label>
+            <input id="restEta" type="number" min="1" placeholder="កំណត់ដោយដៃ" />
+          </div>
+          <div>
+            <label>កាលបរិច្ឆេទ/ម៉ោងផុតប្រូម៉ូសិន</label>
+            <input id="restPromoExpires" type="datetime-local" />
+          </div>
+        </div>
+
+        <label>រូបភាពហាង (Image URL ឬ Choose File)</label>
+        <div class="file-row">
+          <input id="restImg" type="text" placeholder="https://... ឬ ជ្រើសរើសរូបភាព" style="flex:1;" />
+          <input id="restFile" type="file" accept="image/*" style="display:none;" onchange="handleImageFile(this, 'restImg', 'restPreview')" />
+          <button type="button" class="file-btn" onclick="document.getElementById('restFile').click()">📁 Choose File</button>
+        </div>
+        <img id="restPreview" class="preview-img" src="" alt="Preview" />
+
+        <button class="btn" type="submit">បង្កើតហាងថ្មី</button>
       </form>
+    </div>
+
+    <!-- LISTS -->
+    <div class="card">
+      <h2>🗂️ Categories ទាំងអស់ (<span id="catCount">0</span>)</h2>
+      <div id="catList">កំពុងទាញទិន្នន័យ...</div>
+    </div>
+
+    <div class="card">
+      <h2>🏪 ហាងអាហារណែនាំទាំងអស់ (<span id="restCount">0</span>)</h2>
+      <div id="restList">កំពុងទាញទិន្នន័យ...</div>
+    </div>
+
+    <div class="card">
+      <h2>📋 មុខទំនិញទាំងអស់ក្នុង Cloud DB (<span id="menuCount">0</span>)</h2>
+      <div id="menuList">កំពុងទាញទិន្នន័យ...</div>
     </div>
   </div>
 
   <div id="toast" class="toast"></div>
+
   <script>
     let lastOrderId = null;
     const ETA_CHOICES = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60];
@@ -84,7 +198,7 @@
       const el = document.getElementById("toast");
       el.textContent = msg;
       el.style.display = "block";
-      setTimeout(() => { el.style.display = "none"; }, 2600);
+      setTimeout(() => { el.style.display = "none"; }, 2800);
     }
 
     function playBeep() {
@@ -92,6 +206,7 @@
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
+        osc.type = "sine";
         osc.frequency.value = 880;
         gain.gain.value = 0.12;
         osc.connect(gain);
@@ -99,6 +214,32 @@
         osc.start();
         osc.stop(ctx.currentTime + 0.25);
       } catch (_) {}
+    }
+
+    function handleImageFile(input, targetInputId, previewId) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxWidth = 800;
+          const scale = Math.min(1, maxWidth / img.width);
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
+          document.getElementById(targetInputId).value = dataUrl;
+          const preview = document.getElementById(previewId);
+          preview.src = dataUrl;
+          preview.style.display = "block";
+          showToast("📷 បានជ្រើសរើសរូបភាពរួចរាល់");
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
     }
 
     async function loadOrdersAdmin() {
@@ -172,45 +313,158 @@
       }
     }
 
-    async function loadRestaurants() {
+    async function loadData() {
       const res = await fetch("/api/home");
       const data = await res.json();
-      document.getElementById("restaurantSelect").innerHTML = (data.restaurants || [])
-        .map(r => `<option value="${r.id}">${r.name}</option>`).join("");
+
+      const restSel = document.getElementById("restaurantSelect");
+      restSel.innerHTML = data.restaurants.length
+        ? data.restaurants.map(r => `<option value="${r.id}">${r.name} (${r.cuisine})</option>`).join("")
+        : `<option value="">សូមបង្កើតហាងជាមុន</option>`;
+
+      const catSel = document.getElementById("categorySelect");
+      catSel.innerHTML =
+        `<option value="">-- ជ្រើសរើស Category --</option>` +
+        (data.categories || []).map(c => `<option value="${c.id}">${c.name}</option>`).join("");
+
+      const cats = data.categories || [];
+      document.getElementById("catCount").textContent = cats.length;
+      document.getElementById("catList").innerHTML = cats.length
+        ? cats.map(c => `
+          <div class="item-row">
+            <img src="${c.image_url}" alt="${c.name}" />
+            <div style="flex:1;"><div style="font-weight:700; font-size:14px;">${c.name}</div></div>
+            <button class="del-btn" onclick="deleteCategory(${c.id})">លុប</button>
+          </div>
+        `).join("")
+        : `<p style="color:#64748b; font-size:13px;">មិនទាន់មាន Category ទេ</p>`;
+
+      document.getElementById("restCount").textContent = data.restaurants.length;
+      document.getElementById("restList").innerHTML = data.restaurants.length
+        ? data.restaurants.map(r => `
+          <div class="item-row">
+            <img src="${r.image_url}" alt="${r.name}" />
+            <div style="flex:1;">
+              <div style="font-weight:700; font-size:14px;">${r.name}</div>
+              <div style="color:#64748b; font-size:12px;">${r.cuisine}${r.eta_minutes ? ` • ${r.eta_minutes} នាទី` : ""} • ⭐ ${r.rating}</div>
+            </div>
+            <button class="del-btn" onclick="deleteRestaurant(${r.id})">លុប</button>
+          </div>
+        `).join("")
+        : `<p style="color:#64748b; font-size:13px;">មិនទាន់មានហាងអាហារណែនាំទេ</p>`;
+
+      document.getElementById("menuCount").textContent = data.menu.length;
+      document.getElementById("menuList").innerHTML = data.menu.length
+        ? data.menu.map(m => `
+          <div class="item-row">
+            <img src="${m.image_url}" alt="${m.name}" />
+            <div style="flex:1;">
+              <div style="font-weight:700; font-size:14px;">${m.name}</div>
+              <div style="color:#0284c7; font-weight:800; font-size:13px;">
+                $${Number(m.price).toFixed(2)}${m.prep_minutes ? ` • ⏱️ ${m.prep_minutes} នាទី` : ""}
+                ${m.category_name ? ` • <span style="color:#475569; font-weight:600;">${m.category_name}</span>` : ""}
+              </div>
+            </div>
+            <button class="del-btn" onclick="deleteMenuItem(${m.id})">លុប</button>
+          </div>
+        `).join("")
+        : `<p style="color:#64748b; font-size:13px;">មិនទាន់មានមុខទំនិញទេ</p>`;
+    }
+
+    async function addCategory(e) {
+      e.preventDefault();
+      const res = await fetch("/api/categories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: document.getElementById("catName").value,
+          imageUrl: document.getElementById("catImg").value
+        })
+      });
+      if (res.ok) {
+        e.target.reset();
+        document.getElementById("catPreview").style.display = "none";
+        showToast("✅ បានបន្ថែម Category រួចរាល់!");
+        loadData();
+      }
     }
 
     async function addMenuItem(e) {
       e.preventDefault();
+      const restaurantId = document.getElementById("restaurantSelect").value;
+      if (!restaurantId) return showToast("⚠️ សូមបង្កើតហាងជាមុនសិន");
+      const prepVal = document.getElementById("itemPrep").value;
       const res = await fetch("/api/menu", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          restaurantId: document.getElementById("restaurantSelect").value,
+          restaurantId,
+          categoryId: document.getElementById("categorySelect").value || null,
           categoryName: document.getElementById("catNameInline").value,
+          categoryImageUrl: document.getElementById("catImgInline").value,
           name: document.getElementById("itemName").value,
           price: document.getElementById("itemPrice").value,
-          prepMinutes: document.getElementById("itemPrep").value || null,
+          originalPrice: document.getElementById("itemOrigPrice").value,
+          prepMinutes: prepVal ? Number(prepVal) : null,
           imageUrl: document.getElementById("itemImg").value
         })
       });
-      if (res.ok) { e.target.reset(); showToast("✅ បានរក្សាទុក"); loadRestaurants(); }
+      if (res.ok) {
+        e.target.reset();
+        document.getElementById("itemPreview").style.display = "none";
+        document.getElementById("catPreviewInline").style.display = "none";
+        showToast("✅ បានបញ្ចូលមុខទំនិញថ្មីរួចរាល់!");
+        loadData();
+      }
     }
 
     async function addRestaurant(e) {
       e.preventDefault();
+      const expiresVal = document.getElementById("restPromoExpires").value;
+      const etaVal = document.getElementById("restEta").value;
       const res = await fetch("/api/restaurants", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: document.getElementById("restName").value,
           cuisine: document.getElementById("restCuisine").value,
+          promoTag: document.getElementById("restPromo").value,
+          etaMinutes: etaVal ? Number(etaVal) : null,
+          promoExpiresAt: expiresVal ? new Date(expiresVal).toISOString() : null,
           imageUrl: document.getElementById("restImg").value
         })
       });
-      if (res.ok) { e.target.reset(); showToast("✅ បានបង្កើតហាង"); loadRestaurants(); }
+      if (res.ok) {
+        e.target.reset();
+        document.getElementById("restPreview").style.display = "none";
+        showToast("✅ បានបង្កើតហាងថ្មីរួចរាល់!");
+        loadData();
+      }
     }
 
-    loadRestaurants();
+    async function deleteCategory(id) {
+      if (!confirm("តើអ្នកពិតជាចង់លុប Category នេះមែនទេ?")) return;
+      const res = await fetch("/api/categories/" + id, { method: "DELETE" });
+      if (res.ok) { showToast("🗑️ បានលុប Category រួចរាល់"); loadData(); }
+    }
+
+    async function deleteRestaurant(id) {
+      if (!confirm("តើអ្នកពិតជាចង់លុបហាងអាហារណែនាំនេះ និងមុខម្ហូបរបស់វាមែនទេ?")) return;
+      const res = await fetch("/api/restaurants/" + id, { method: "DELETE" });
+      if (res.ok) { showToast("🗑️ បានលុបហាងរួចរាល់"); loadData(); }
+    }
+
+    async function deleteMenuItem(id) {
+      if (!confirm("តើអ្នកពិតជាចង់លុបមុខទំនិញនេះ និង Category របស់វា (បើគ្មានទំនិញផ្សេងប្រើ) មែនទេ?")) return;
+      const res = await fetch("/api/menu/" + id, { method: "DELETE" });
+      if (res.ok) {
+        const data = await res.json();
+        showToast(data.deletedCategory ? "🗑️ បានលុបមុខទំនិញ និង Category ផងដែរ" : "🗑️ បានលុបមុខទំនិញរួចរាល់");
+        loadData();
+      }
+    }
+
+    loadData();
     loadOrdersAdmin();
     setInterval(loadOrdersAdmin, 3000);
   </script>
