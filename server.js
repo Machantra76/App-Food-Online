@@ -431,6 +431,112 @@ app.get("/api/home", async (req, res) => {
     menu: menu.rows,
   });
 });
+// Edit Category
+app.patch("/api/categories/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  const { name, imageUrl } = req.body || {};
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: "Invalid category id" });
+  }
+  const { rows } = await pool.query(
+    `UPDATE categories
+     SET name = COALESCE(NULLIF($1, ''), name),
+         image_url = COALESCE(NULLIF($2, ''), image_url)
+     WHERE id = $3
+     RETURNING *`,
+    [(name || "").trim(), (imageUrl || "").trim(), id]
+  );
+  if (!rows.length) return res.status(404).json({ error: "Category not found" });
+  res.json({ category: rows[0] });
+});
+
+// Edit Restaurant
+app.patch("/api/restaurants/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  const { name, cuisine, promoTag, imageUrl } = req.body || {};
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: "Invalid restaurant id" });
+  }
+  const { rows } = await pool.query(
+    `UPDATE restaurants
+     SET name = COALESCE(NULLIF($1, ''), name),
+         cuisine = COALESCE(NULLIF($2, ''), cuisine),
+         promo_tag = $3,
+         image_url = COALESCE(NULLIF($4, ''), image_url)
+     WHERE id = $5
+     RETURNING *`,
+    [
+      (name || "").trim(),
+      (cuisine || "").trim(),
+      (promoTag || "").trim() || null,
+      (imageUrl || "").trim(),
+      id,
+    ]
+  );
+  if (!rows.length) return res.status(404).json({ error: "Restaurant not found" });
+  res.json({ restaurant: rows[0] });
+});
+
+// Edit Menu Item (including original_price & discount_percent)
+app.patch("/api/menu/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  const { restaurantId, categoryId, name, price, originalPrice, discountPercent, imageUrl } = req.body || {};
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: "Invalid menu id" });
+  }
+
+  const rawOrig =
+    originalPrice !== undefined && originalPrice !== null && String(originalPrice).trim() !== ""
+      ? Number(originalPrice)
+      : null;
+  const rawPct =
+    discountPercent !== undefined && discountPercent !== null && String(discountPercent).trim() !== ""
+      ? Number(discountPercent)
+      : null;
+  const rawPrice =
+    price !== undefined && price !== null && String(price).trim() !== "" ? Number(price) : null;
+
+  let finalOriginalPrice = Number.isFinite(rawOrig) && rawOrig > 0 ? rawOrig : null;
+  let finalDiscountPercent = Number.isFinite(rawPct) && rawPct >= 0 && rawPct <= 100 ? rawPct : 0;
+  let finalPrice = Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : 0;
+
+  if (finalOriginalPrice && Number.isFinite(rawPct) && rawPct > 0 && rawPct <= 100) {
+    finalPrice = Number((finalOriginalPrice * (1 - rawPct / 100)).toFixed(2));
+    finalDiscountPercent = Number(rawPct.toFixed(2));
+  } else if (finalOriginalPrice && finalOriginalPrice > finalPrice && finalPrice > 0) {
+    finalDiscountPercent = Number(
+      (((finalOriginalPrice - finalPrice) / finalOriginalPrice) * 100).toFixed(2)
+    );
+  } else {
+    finalOriginalPrice = null;
+    finalDiscountPercent = 0;
+  }
+
+  const { rows } = await pool.query(
+    `UPDATE menu_items
+     SET restaurant_id = COALESCE($1, restaurant_id),
+         category_id = $2,
+         name = COALESCE(NULLIF($3, ''), name),
+         price = $4,
+         original_price = $5,
+         discount_percent = $6,
+         image_url = COALESCE(NULLIF($7, ''), image_url)
+     WHERE id = $8
+     RETURNING *`,
+    [
+      restaurantId ? Number(restaurantId) : null,
+      categoryId ? Number(categoryId) : null,
+      (name || "").trim(),
+      finalPrice,
+      finalOriginalPrice,
+      finalDiscountPercent,
+      (imageUrl || "").trim(),
+      id,
+    ]
+  );
+  if (!rows.length) return res.status(404).json({ error: "Menu item not found" });
+  res.json({ item: rows[0] });
+});
 
 // Categories CRUD
 app.post("/api/categories", async (req, res) => {
