@@ -428,9 +428,9 @@
       <div class="beer-head">
         <div>
           <strong style="color:var(--blue-dark); font-size:15px;">🍺 ឈុត BEER</strong>
-          <div style="font-size:11px; color:#64748b;">ហាង food Bluer</div>
+          <div id="beerSubTitle" style="font-size:11px; color:#64748b;">គ្រប់ហាងដែលមានឈុត BEER</div>
         </div>
-        <button type="button" class="back-btn" onclick="openFoodBluerStore()">មើលហាង</button>
+        <span class="badge">ជ្រើសរើសហាង</span>
       </div>
       <div id="beerRow" class="beer-row"></div>
     </div>
@@ -863,58 +863,48 @@
         : String(rawId);
     }
 
-    function findFoodBluerRestaurant() {
-      return cachedRestaurants.find(r =>
-        String(r.name || "").toLowerCase().includes("food bluer")
-      ) || null;
-    }
-
-    function openFoodBluerStore() {
-      const rest = findFoodBluerRestaurant();
-      if (rest) openRestaurantMenu(rest.id);
-    }
-
     function renderBeerCategoryRow() {
       const section = document.getElementById("beerCategorySection");
       const row = document.getElementById("beerRow");
       if (!section || !row) return;
 
-      const rest = findFoodBluerRestaurant();
-      if (!rest) {
-        section.classList.add("hidden");
-        return;
-      }
-
-      const restId = String(rest.id);
-      const restMenus = cachedMenu.filter(m => getMenuRestaurantId(m) === restId);
-      const beerMenus = restMenus.filter(m => {
+      const beerMenus = cachedMenu.filter(m => {
         const text = `${m.name || ""} ${m.category_name || ""} ${m.category || ""}`.toLowerCase();
         return text.includes("ឈុត beer") || text.includes("beer");
       });
 
-      const items = beerMenus.length ? beerMenus : restMenus;
-      if (!items.length) {
+      if (!beerMenus.length) {
         section.classList.add("hidden");
         return;
       }
 
       section.classList.remove("hidden");
-      row.innerHTML = items.map(m => `
-        <div class="beer-card" onclick="openRestaurantMenu(${rest.id})">
-          <img
-            src="${m.image_url}"
-            alt="${m.name}"
-            onerror="this.onerror=null;this.src='/images/banner.jpg';"
-          />
-          <button
-            type="button"
-            class="add-btn"
-            onclick="event.stopPropagation(); addCart(${m.id});"
-          ><span>+</span></button>
-          <div style="font-weight:700; font-size:14px; margin-top:8px; line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${m.name}</div>
-          <div class="num" style="color:#0284c7; font-weight:800; font-size:15px;">$${Number(m.price).toFixed(2)}</div>
-        </div>
-      `).join("");
+      row.innerHTML = beerMenus.map(m => {
+        const restId = getMenuRestaurantId(m);
+        const rest = cachedRestaurants.find(r => String(r.id) === String(restId));
+        const storeName = rest ? rest.name : (m.restaurant_name || "ហាងអាហារ");
+        const clickAttr = rest ? `onclick="openRestaurantMenu(${rest.id})"` : "";
+
+        return `
+          <div class="beer-card" ${clickAttr}>
+            <img
+              src="${m.image_url}"
+              alt="${m.name}"
+              onerror="this.onerror=null;this.src='/images/banner.jpg';"
+            />
+            <button
+              type="button"
+              class="add-btn"
+              onclick="event.stopPropagation(); addCart(${m.id});"
+            ><span>+</span></button>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-top:8px;">
+              <div style="font-weight:700; font-size:14px; line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${m.name}</div>
+              <span class="badge" style="flex-shrink:0;">🏪 ${storeName}</span>
+            </div>
+            <div class="num" style="color:#0284c7; font-weight:800; font-size:15px; margin-top:2px;">$${Number(m.price).toFixed(2)}</div>
+          </div>
+        `;
+      }).join("");
     }
 
     function openRestaurantMenu(restaurantId) {
