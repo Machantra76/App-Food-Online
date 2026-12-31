@@ -42,29 +42,6 @@
     }
     .loc-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
     .header-badges { display: flex; align-items: center; gap: 8px; }
-    .admin-link-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      height: 38px;
-      padding: 0 12px;
-      border-radius: 12px;
-      border: 1px solid rgba(255, 255, 255, 0.35);
-      background: rgba(255, 255, 255, 0.18);
-      color: #ffffff;
-      text-decoration: none;
-      font-size: 12px;
-      font-weight: 800;
-      white-space: nowrap;
-      cursor: pointer;
-      transition: background-color 0.15s ease, transform 0.12s ease;
-    }
-    .admin-link-btn:hover {
-      background: rgba(255, 255, 255, 0.28);
-    }
-    .admin-link-btn:active {
-      transform: scale(0.97);
-    }
     .bell-btn {
       position: relative;
       width: 38px;
@@ -175,45 +152,6 @@
       display: block;
       transform: translateY(-1px);
     }
-    .qty-controls {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .qty-btn {
-      width: 34px;
-      height: 34px;
-      padding: 0;
-      border-radius: 50%;
-      border: 2px solid var(--blue-soft);
-      background: var(--blue);
-      color: #ffffff;
-      font-size: 19px;
-      font-weight: 800;
-      line-height: 1;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      touch-action: manipulation;
-      user-select: none;
-      box-shadow: 0 3px 8px rgba(2, 132, 199, 0.25);
-      transition: transform 0.14s ease, background-color 0.14s ease, opacity 0.14s ease;
-    }
-    .qty-btn:hover {
-      background: var(--blue-dark);
-    }
-    .qty-btn:active {
-      transform: scale(0.9);
-    }
-    .qty-btn:disabled {
-      opacity: 0.6;
-      cursor: not-allowed;
-    }
-    .qty-btn span {
-      display: block;
-      transform: translateY(-1px);
-    }
     .back-bar {
       display: flex; align-items: center; gap: 10px;
       margin: 14px; padding: 10px 12px; border-radius: 14px;
@@ -279,7 +217,6 @@
         <div style="font-weight:700; font-size:15px;">📍 Phnom Penh • AI Smart</div>
       </div>
       <div class="header-badges">
-        <a id="adminLinkBtn" class="admin-link-btn" href="/admin" title="ទៅកាន់ទំព័រ Admin">🛡️ Admin</a>
         <button id="notifBellBtn" class="bell-btn" onclick="toggleNotifications()" aria-label="ការជូនដំណឹង" title="ការជូនដំណឹង">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 2a6 6 0 0 0-6 6v3.586l-1.707 1.707A1 1 0 0 0 5 15h14a1 1 0 0 0 .707-1.707L18 11.586V8a6 6 0 0 0-6-6zm0 20a3 3 0 0 0 2.995-2.824L15 19H9a3 3 0 0 0 2.824 2.995L12 22z" />
@@ -354,8 +291,6 @@
     let ordersPollTimer = null;
     let cachedRestaurants = [];
     let cachedMenu = [];
-    let cachedCartItems = [];
-    let pendingCartIds = new Set();
     let selectedRestaurantId = null;
 
     function getOrderEtaInfo(order) {
@@ -562,80 +497,37 @@
       }
     }
 
-    function renderCartState(items = cachedCartItems) {
-      const count = items.reduce((s, i) => s + Number(i.quantity || 0), 0);
-      const total = items.reduce((s, i) => s + Number(i.price) * Number(i.quantity || 0), 0);
-      document.getElementById("cartBadge").textContent = count;
-      document.getElementById("cartTotal").textContent = "$" + total.toFixed(2);
-
-      document.getElementById("cartItems").innerHTML = items.length
-        ? items.map(i => {
-          const isBusy = pendingCartIds.has(String(i.menu_item_id));
-          return `
-            <div class="card" style="margin:0 0 10px; padding:12px; display:flex; justify-content:space-between; align-items:center; gap:12px;">
-              <div>
-                <div style="font-weight:700;">${i.name}</div>
-                <div class="num" style="color:#0284c7; font-size:13px;">$${Number(i.price).toFixed(2)} x ${i.quantity}</div>
-              </div>
-              <div class="qty-controls">
-                <button class="qty-btn" ${isBusy ? "disabled" : ""} onclick="addCart(${i.menu_item_id}, -1)" aria-label="បន្ថយចំនួន"><span>−</span></button>
-                <button class="qty-btn" ${isBusy ? "disabled" : ""} onclick="addCart(${i.menu_item_id}, 1)" aria-label="បន្ថែមចំនួន"><span>+</span></button>
-              </div>
-            </div>
-          `;
-        }).join("")
-        : `<p style="color:#64748b;">មិនទាន់មានមុខម្ហូបក្នុងកន្ត្រកទេ</p>`;
-    }
-
     async function addCart(menuItemId, delta = 1) {
-      const key = String(menuItemId);
-      if (pendingCartIds.has(key)) return;
-      pendingCartIds.add(key);
-
-      const previousItems = cachedCartItems.map(i => ({ ...i }));
-      const existing = cachedCartItems.find(i => String(i.menu_item_id) === key);
-      if (existing) {
-        existing.quantity = Number(existing.quantity || 0) + Number(delta);
-        cachedCartItems = cachedCartItems.filter(i => Number(i.quantity) > 0);
-      } else if (delta > 0) {
-        const menuItem = cachedMenu.find(m => String(m.id) === key);
-        if (menuItem) {
-          cachedCartItems.push({
-            menu_item_id: menuItem.id,
-            name: menuItem.name,
-            price: menuItem.price,
-            quantity: delta
-          });
-        }
-      }
-      renderCartState(cachedCartItems);
-
-      try {
-        const res = await fetch("/api/cart", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ userId: USER_ID, menuItemId, delta })
-        });
-        if (!res.ok) {
-          cachedCartItems = previousItems;
-          renderCartState(cachedCartItems);
-          return;
-        }
-        await loadCart();
-      } catch (e) {
-        cachedCartItems = previousItems;
-        renderCartState(cachedCartItems);
-      } finally {
-        pendingCartIds.delete(key);
-        renderCartState(cachedCartItems);
-      }
+      await fetch("/api/cart", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: USER_ID, menuItemId, delta })
+      });
+      loadCart();
     }
 
     async function loadCart() {
       const res = await fetch("/api/cart/" + USER_ID);
       const { items } = await res.json();
-      cachedCartItems = items || [];
-      renderCartState(cachedCartItems);
+      const count = items.reduce((s, i) => s + i.quantity, 0);
+      const total = items.reduce((s, i) => s + Number(i.price) * i.quantity, 0);
+      document.getElementById("cartBadge").textContent = count;
+      document.getElementById("cartTotal").textContent = "$" + total.toFixed(2);
+
+      document.getElementById("cartItems").innerHTML = items.length
+        ? items.map(i => `
+          <div class="card" style="margin:0 0 10px; padding:12px; display:flex; justify-content:space-between; align-items:center;">
+            <div>
+              <div style="font-weight:700;">${i.name}</div>
+              <div class="num" style="color:#0284c7; font-size:13px;">$${Number(i.price).toFixed(2)} x ${i.quantity}</div>
+            </div>
+            <div>
+              <button onclick="addCart(${i.menu_item_id}, -1)" style="padding:4px 10px;">-</button>
+              <button onclick="addCart(${i.menu_item_id}, 1)" style="padding:4px 10px;">+</button>
+            </div>
+          </div>
+        `).join("")
+        : `<p style="color:#64748b;">មិនទាន់មានមុខម្ហូបក្នុងកន្ត្រកទេ</p>`;
     }
 
     async function checkout() {
