@@ -67,6 +67,7 @@ async function initDB() {
       delivery_address TEXT NOT NULL,
       status VARCHAR(30) DEFAULT 'CONFIRMED',
       eta_minutes INT,
+      eta_updated_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
     CREATE TABLE IF NOT EXISTS order_items (
@@ -87,6 +88,11 @@ async function initDB() {
   await pool.query(`
     ALTER TABLE orders
     ADD COLUMN IF NOT EXISTS eta_minutes INT
+  `);
+
+  await pool.query(`
+    ALTER TABLE orders
+    ADD COLUMN IF NOT EXISTS eta_updated_at TIMESTAMPTZ
   `);
 
   const catCount = await pool.query("SELECT COUNT(*) FROM categories");
@@ -466,7 +472,12 @@ app.patch("/api/orders/:id/status", async (req, res) => {
   const { rows } = await pool.query(
     `UPDATE orders
      SET status = $1,
-         eta_minutes = COALESCE($2, eta_minutes)
+         eta_minutes = COALESCE($2, eta_minutes),
+         eta_updated_at = CASE
+           WHEN $2 IS NOT NULL THEN NOW()
+           WHEN $1 IN ('DELIVERED', 'COMPLETED', 'CANCELLED') THEN NOW()
+           ELSE eta_updated_at
+         END
      WHERE id = $3
      RETURNING *`,
     [status, parsedEta, id]
@@ -480,4 +491,4 @@ app.patch("/api/orders/:id/status", async (req, res) => {
 const PORT = process.env.PORT || 3000;
 initDB().then(() => {
   app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
-});
+  });
