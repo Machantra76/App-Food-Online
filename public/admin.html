@@ -246,7 +246,9 @@
     }
 
     function syncEtaUi(id, minutes) {
-      const val = Math.max(10, Math.min(60, Number(minutes) || 25));
+      const num = Number(minutes);
+      if (!num || Number.isNaN(num)) return;
+      const val = Math.max(10, Math.min(60, num));
       const range = document.getElementById(`eta-range-${id}`);
       const sel = document.getElementById(`eta-${id}`);
       const label = document.getElementById(`eta-label-${id}`);
@@ -275,11 +277,12 @@
       document.getElementById("orderCount").textContent = orders.length;
       document.getElementById("adminOrders").innerHTML = orders.length
         ? orders.map(o => {
-          const currentEta = Number(o.estimated_minutes || 25);
-          const sliderVal = Math.max(10, Math.min(60, currentEta));
-          const allOptions = etaOptions.includes(currentEta)
-            ? etaOptions
-            : [currentEta, ...etaOptions].sort((a, b) => a - b);
+          const hasEta = o.estimated_minutes !== null && o.estimated_minutes !== undefined;
+          const currentEta = hasEta ? Number(o.estimated_minutes) : null;
+          const sliderVal = hasEta ? Math.max(10, Math.min(60, currentEta)) : 10;
+          const allOptions = hasEta && !etaOptions.includes(currentEta)
+            ? [currentEta, ...etaOptions].sort((a, b) => a - b)
+            : etaOptions;
 
           return `
             <div class="item-row" style="align-items:flex-start; flex-direction:column; gap:8px;">
@@ -287,6 +290,7 @@
                 <strong>Order #${o.id} • $${Number(o.total_amount).toFixed(2)}</strong>
                 <div style="display:flex; gap:6px; align-items:center;">
                   <select id="eta-${o.id}" onchange="syncEtaUi(${o.id}, this.value); updateOrderEta(${o.id}, '${o.status}', this.value)" style="width:auto; padding:5px 8px; font-size:12px; font-weight:700; color:#0369a1; background:#e0f2fe; border-color:#7dd3fc;">
+                    <option value="" ${!hasEta ? "selected" : ""}>⏱️ មិនទាន់កំណត់</option>
                     ${allOptions.map(m =>
                       `<option value="${m}" ${currentEta === m ? "selected" : ""}>⏱️ ${m} នាទី</option>`
                     ).join("")}
@@ -301,7 +305,7 @@
 
               <div class="eta-box">
                 <div class="eta-top">
-                  <span>របារកំណត់នាទី: <span id="eta-label-${o.id}">${currentEta} នាទី</span></span>
+                  <span>របារកំណត់នាទី: <span id="eta-label-${o.id}">${hasEta ? `${currentEta} នាទី` : "មិនទាន់កំណត់"}</span></span>
                   <button type="button" class="apply-btn" onclick="applyOrderEta(${o.id})">បញ្ជាក់ & រាប់ថយក្រោយ</button>
                 </div>
                 <input
@@ -322,7 +326,7 @@
               </div>
 
               <div style="font-size:12px; color:#475569;">
-                📍 ${o.delivery_address} • ⏱️ ${currentEta} នាទី
+                📍 ${o.delivery_address} • ⏱️ ${hasEta ? `${currentEta} នាទី` : "មិនទាន់កំណត់"}
                 ${o.accepted_at ? ` • ទទួល: ${new Date(o.accepted_at).toLocaleTimeString()}` : ""}
                 ${o.delivered_at ? ` • ដឹកដល់: ${new Date(o.delivered_at).toLocaleTimeString()}` : ""}
               </div>
@@ -336,7 +340,8 @@
     }
 
     async function applyOrderEta(id) {
-      const minutes = Number(document.getElementById(`eta-${id}`)?.value || document.getElementById(`eta-range-${id}`)?.value || 25);
+      const raw = document.getElementById(`eta-${id}`)?.value || document.getElementById(`eta-range-${id}`)?.value;
+      const minutes = raw ? Number(raw) : null;
       const currentStatus = document.getElementById(`status-${id}`)?.value || "CONFIRMED";
       const nextStatus = currentStatus === "CONFIRMED" ? "PREPARING" : currentStatus;
       await updateOrderStatus(id, nextStatus, minutes);
@@ -344,20 +349,27 @@
 
     async function updateOrderEta(id, currentStatus, minutes) {
       const nextStatus = currentStatus === "CONFIRMED" ? "PREPARING" : currentStatus;
-      await updateOrderStatus(id, nextStatus, Number(minutes));
+      await updateOrderStatus(id, nextStatus, minutes ? Number(minutes) : null);
     }
 
-    async function updateOrderStatus(id, status, explicitMinutes = null) {
-      const estimatedMinutes = Number(
-        explicitMinutes ?? document.getElementById(`eta-${id}`)?.value ?? 25
-      );
+    async function updateOrderStatus(id, status, explicitMinutes = undefined) {
+      const selectVal = document.getElementById(`eta-${id}`)?.value;
+      const estimatedMinutes =
+        explicitMinutes !== undefined
+          ? explicitMinutes
+          : (selectVal ? Number(selectVal) : null);
+
       const res = await fetch(`/api/orders/${id}/status`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status, estimatedMinutes })
       });
       if (res.ok) {
-        showToast(`✅ Order #${id} -> ${status} (${estimatedMinutes} នាទី)`);
+        showToast(
+          estimatedMinutes
+            ? `✅ Order #${id} -> ${status} (${estimatedMinutes} នាទី)`
+            : `✅ Order #${id} -> ${status}`
+        );
         isEditingOrder = false;
         loadOrdersAdmin();
       }
