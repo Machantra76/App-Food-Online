@@ -26,8 +26,14 @@ async function initDB() {
     CREATE TABLE IF NOT EXISTS users (
       id SERIAL PRIMARY KEY,
       name VARCHAR(120) NOT NULL,
+      phone VARCHAR(40),
+      address TEXT,
+      gps_lat DOUBLE PRECISION,
+      gps_lng DOUBLE PRECISION,
+      gps_accuracy DOUBLE PRECISION,
       location_label VARCHAR(120) DEFAULT 'Phnom Penh',
-      is_pro BOOLEAN DEFAULT TRUE
+      is_pro BOOLEAN DEFAULT TRUE,
+      updated_at TIMESTAMPTZ DEFAULT NOW()
     );
     CREATE TABLE IF NOT EXISTS categories (
       id SERIAL PRIMARY KEY,
@@ -65,6 +71,12 @@ async function initDB() {
       user_id INT NOT NULL,
       total_amount NUMERIC(10,2) NOT NULL,
       delivery_address TEXT NOT NULL,
+      customer_name VARCHAR(120),
+      customer_phone VARCHAR(40),
+      customer_address TEXT,
+      gps_lat DOUBLE PRECISION,
+      gps_lng DOUBLE PRECISION,
+      gps_accuracy DOUBLE PRECISION,
       status VARCHAR(30) DEFAULT 'CONFIRMED',
       eta_minutes INT,
       created_at TIMESTAMPTZ DEFAULT NOW()
@@ -87,6 +99,26 @@ async function initDB() {
   await pool.query(`
     ALTER TABLE orders
     ADD COLUMN IF NOT EXISTS eta_minutes INT
+  `);
+
+  await pool.query(`
+    ALTER TABLE users
+    ADD COLUMN IF NOT EXISTS phone VARCHAR(40),
+    ADD COLUMN IF NOT EXISTS address TEXT,
+    ADD COLUMN IF NOT EXISTS gps_lat DOUBLE PRECISION,
+    ADD COLUMN IF NOT EXISTS gps_lng DOUBLE PRECISION,
+    ADD COLUMN IF NOT EXISTS gps_accuracy DOUBLE PRECISION,
+    ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW()
+  `);
+
+  await pool.query(`
+    ALTER TABLE orders
+    ADD COLUMN IF NOT EXISTS customer_name VARCHAR(120),
+    ADD COLUMN IF NOT EXISTS customer_phone VARCHAR(40),
+    ADD COLUMN IF NOT EXISTS customer_address TEXT,
+    ADD COLUMN IF NOT EXISTS gps_lat DOUBLE PRECISION,
+    ADD COLUMN IF NOT EXISTS gps_lng DOUBLE PRECISION,
+    ADD COLUMN IF NOT EXISTS gps_accuracy DOUBLE PRECISION
   `);
 
   const catCount = await pool.query("SELECT COUNT(*) FROM categories");
@@ -127,6 +159,66 @@ async function initDB() {
     );
   }
 }
+
+// Sign Up / រក្សាទុក Profile ភ្ញៀវ + GPS
+app.post("/api/users/signup", async (req, res) => {
+  const { userId, name, phone, address, gps } = req.body || {};
+  const cleanName = String(name || "").trim();
+  const cleanPhone = String(phone || "").trim();
+  const cleanAddress = String(address || "").trim();
+
+  if (!cleanName || !cleanPhone || !cleanAddress) {
+    return res.status(400).json({ error: "Missing name, phone, or address" });
+  }
+
+  const lat = gps && gps.lat !== undefined && gps.lat !== null ? Number(gps.lat) : null;
+  const lng = gps && gps.lng !== undefined && gps.lng !== null ? Number(gps.lng) : null;
+  const accuracy =
+    gps && gps.accuracy !== undefined && gps.accuracy !== null ? Number(gps.accuracy) : null;
+
+  const validLat = Number.isFinite(lat) ? lat : null;
+  const validLng = Number.isFinite(lng) ? lng : null;
+  const validAccuracy = Number.isFinite(accuracy) ? accuracy : null;
+
+  try {
+    let row;
+    const requestedId = Number(userId);
+    if (Number.isInteger(requestedId) && requestedId > 0) {
+      const existing = await pool.query("SELECT id FROM users WHERE id = $1", [requestedId]);
+      if (existing.rows.length) {
+        const updated = await pool.query(
+          `UPDATE users
+           SET name = $1,
+               phone = $2,
+               address = $3,
+               location_label = $3,
+               gps_lat = $4,
+               gps_lng = $5,
+               gps_accuracy = $6,
+               updated_at = NOW()
+           WHERE id = $7
+           RETURNING *`,
+          [cleanName, cleanPhone, cleanAddress, validLat, validLng, validAccuracy, requestedId]
+        );
+        row = updated.rows[0];
+      }
+    }
+
+    if (!row) {
+      const inserted = await pool.query(
+        `INSERT INTO users (name, phone, address, location_label, gps_lat, gps_lng, gps_accuracy, updated_at)
+         VALUES ($1, $2, $3, $3, $4, $5, $6, NOW())
+         RETURNING *`,
+        [cleanName, cleanPhone, cleanAddress, validLat, validLng, validAccuracy]
+      );
+      row = inserted.rows[0];
+    }
+
+    res.status(201).json({ user: row });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 // ទាញទិន្នន័យ Categories, ហាង និងមុខម្ហូប
 app.get("/api/home", async (req, res) => {
@@ -350,7 +442,16 @@ app.post("/api/cart", async (req, res) => {
 
 // Orders
 app.post("/api/orders", async (req, res) => {
-  const { userId = 1, deliveryAddress = "Phnom Penh" } = req.body;
+  const {
+    userId = 1,
+    deliveryAddress = "Phnom Penh",
+    customerName,
+    customerPhone,
+    customerAddress,
+    gps,
+    customer,
+  } = req.body || {};
+
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -364,10 +465,49 @@ app.post("/api/orders", async (req, res) => {
       await client.query("ROLLBACK");
       return res.status(400).json({ error: "Cart empty" });
     }
+
+    const userRes = await client.query(
+      "SELECT name, phone, address, gps_lat, gps_lng, gps_accuracy FROM users WHERE id = $1",
+      [userId]
+    );
+    const savedUser = userRes.rows[0] || {};
+
+    const finalName = (customer?.name || customerName || savedUser.name || "").trim() || null;
+    const finalPhone = (customer?.phone || customerPhone || savedUser.phone || "").trim() || null;
+    const finalAddress =
+      (customer?.address || customerAddress || deliveryAddress || savedUser.address || "Phnom Penh").trim();
+
+    const rawGps = customer?.gps || gps || null;
+    const lat = rawGps && rawGps.lat !== undefined && rawGps.lat !== null ? Number(rawGps.lat) : savedUser.gps_lat;
+    const lng = rawGps && rawGps.lng !== undefined && rawGps.lng !== null ? Number(rawGps.lng) : savedUser.gps_lng;
+    const accuracy =
+      rawGps && rawGps.accuracy !== undefined && rawGps.accuracy !== null
+        ? Number(rawGps.accuracy)
+        : savedUser.gps_accuracy;
+
+    const validLat = Number.isFinite(Number(lat)) ? Number(lat) : null;
+    const validLng = Number.isFinite(Number(lng)) ? Number(lng) : null;
+    const validAccuracy = Number.isFinite(Number(accuracy)) ? Number(accuracy) : null;
+
     const total = cart.rows.reduce((s, r) => s + Number(r.price) * r.quantity, 0);
     const orderRes = await client.query(
-      "INSERT INTO orders (user_id, total_amount, delivery_address) VALUES ($1, $2, $3) RETURNING *",
-      [userId, total.toFixed(2), deliveryAddress]
+      `INSERT INTO orders (
+         user_id, total_amount, delivery_address,
+         customer_name, customer_phone, customer_address,
+         gps_lat, gps_lng, gps_accuracy
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       RETURNING *`,
+      [
+        userId,
+        total.toFixed(2),
+        finalAddress,
+        finalName,
+        finalPhone,
+        finalAddress,
+        validLat,
+        validLng,
+        validAccuracy,
+      ]
     );
     const order = orderRes.rows[0];
 
@@ -383,9 +523,15 @@ app.post("/api/orders", async (req, res) => {
     await client.query("COMMIT");
 
     if (process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) {
+      const gpsLine =
+        validLat !== null && validLng !== null
+          ? `\n🛰️ GPS: https://maps.google.com/?q=${validLat},${validLng}`
+          : "";
       const text =
         `🔔 Order ថ្មី #${order.id}\n` +
-        `📍 អាសយដ្ឋាន: ${order.delivery_address}\n` +
+        `👤 ឈ្មោះ: ${finalName || "-"}\n` +
+        `📞 ទូរស័ព្ទ: ${finalPhone || "-"}\n` +
+        `📍 អាសយដ្ឋាន: ${order.delivery_address}${gpsLine}\n` +
         `💵 សរុប: $${Number(order.total_amount).toFixed(2)}`;
       fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
         method: "POST",
@@ -406,6 +552,12 @@ app.post("/api/orders", async (req, res) => {
 app.get("/api/orders", async (req, res) => {
   const { rows } = await pool.query(`
     SELECT o.*,
+      COALESCE(u.name, o.customer_name) AS resolved_customer_name,
+      COALESCE(u.phone, o.customer_phone) AS resolved_customer_phone,
+      COALESCE(o.customer_address, o.delivery_address, u.address) AS resolved_customer_address,
+      COALESCE(o.gps_lat, u.gps_lat) AS resolved_gps_lat,
+      COALESCE(o.gps_lng, u.gps_lng) AS resolved_gps_lng,
+      COALESCE(o.gps_accuracy, u.gps_accuracy) AS resolved_gps_accuracy,
       COALESCE(
         json_agg(
           json_build_object('name', oi.item_name, 'price', oi.price, 'quantity', oi.quantity)
@@ -413,8 +565,9 @@ app.get("/api/orders", async (req, res) => {
         '[]'
       ) AS items
     FROM orders o
+    LEFT JOIN users u ON u.id = o.user_id
     LEFT JOIN order_items oi ON oi.order_id = o.id
-    GROUP BY o.id
+    GROUP BY o.id, u.name, u.phone, u.address, u.gps_lat, u.gps_lng, u.gps_accuracy
     ORDER BY o.created_at DESC
     LIMIT 50
   `);
@@ -429,6 +582,12 @@ app.get("/api/orders/:userId", async (req, res) => {
   const { rows } = await pool.query(
     `
     SELECT o.*,
+      COALESCE(u.name, o.customer_name) AS resolved_customer_name,
+      COALESCE(u.phone, o.customer_phone) AS resolved_customer_phone,
+      COALESCE(o.customer_address, o.delivery_address, u.address) AS resolved_customer_address,
+      COALESCE(o.gps_lat, u.gps_lat) AS resolved_gps_lat,
+      COALESCE(o.gps_lng, u.gps_lng) AS resolved_gps_lng,
+      COALESCE(o.gps_accuracy, u.gps_accuracy) AS resolved_gps_accuracy,
       COALESCE(
         json_agg(
           json_build_object('name', oi.item_name, 'price', oi.price, 'quantity', oi.quantity)
@@ -437,9 +596,10 @@ app.get("/api/orders/:userId", async (req, res) => {
         '[]'
       ) AS items
     FROM orders o
+    LEFT JOIN users u ON u.id = o.user_id
     LEFT JOIN order_items oi ON oi.order_id = o.id
     WHERE o.user_id = $1
-    GROUP BY o.id
+    GROUP BY o.id, u.name, u.phone, u.address, u.gps_lat, u.gps_lng, u.gps_accuracy
     ORDER BY o.created_at DESC
     LIMIT 50
     `,
