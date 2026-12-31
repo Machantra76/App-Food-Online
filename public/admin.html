@@ -130,7 +130,7 @@
     .toast {
       position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
       background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 999px;
-      font-size: 13px; font-weight: 600; display: none; z-index: 60;
+      font-size: 13px; font-weight: 600; display: none; z-index: 80;
     }
     .item-row {
       display: flex; align-items: center; justify-content: space-between;
@@ -142,6 +142,10 @@
     .edit-btn {
       background: #e0f2fe; color: var(--blue-dark); border: none;
       padding: 7px 11px; border-radius: 10px; font-weight: 700; font-size: 12px; cursor: pointer;
+    }
+    .inv-btn {
+      background: #dcfce7; color: #166534; border: none;
+      padding: 7px 10px; border-radius: 10px; font-weight: 700; font-size: 12px; cursor: pointer;
     }
     .del-btn {
       background: #fee2e2; color: var(--danger); border: none;
@@ -166,7 +170,7 @@
       text-decoration: none;
     }
     .map-link:hover { text-decoration: underline; }
-    .qr-modal, .edit-modal {
+    .qr-modal, .edit-modal, .inv-modal {
       position: fixed;
       inset: 0;
       background: rgba(15, 23, 42, 0.65);
@@ -176,7 +180,7 @@
       padding: 16px;
       z-index: 50;
     }
-    .qr-modal.open, .edit-modal.open { display: flex; }
+    .qr-modal.open, .edit-modal.open, .inv-modal.open { display: flex; }
     .qr-panel, .edit-panel {
       width: 100%;
       max-width: 440px;
@@ -197,6 +201,65 @@
       border: 1px solid #e2e8f0;
       padding: 8px;
       background: #fff;
+    }
+
+    /* 80mm Thermal Invoice Modal & Print Styles */
+    .inv-panel {
+      width: 100%;
+      max-width: 400px;
+      background: #fff;
+      border-radius: 20px;
+      padding: 16px;
+      box-shadow: 0 18px 40px rgba(2, 132, 199, 0.3);
+      max-height: 92vh;
+      overflow-y: auto;
+    }
+    .inv-controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 12px;
+      background: #f0f9ff;
+      border: 1px solid #bae6fd;
+      padding: 10px;
+      border-radius: 12px;
+    }
+    .inv-controls label { margin: 0; font-size: 12px; white-space: nowrap; }
+    .inv-controls input { padding: 7px 10px; font-size: 13px; width: 120px; }
+    .receipt-80mm {
+      width: 80mm;
+      max-width: 100%;
+      margin: 0 auto;
+      background: #fff;
+      color: #0f172a;
+      border: 1px dashed #94a3b8;
+      padding: 10px 10px 14px;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .r-center { text-align: center; }
+    .r-title { font-size: 18px; font-weight: 800; letter-spacing: 0.4px; margin: 0; }
+    .r-sub { font-size: 11px; color: #475569; margin-top: 2px; }
+    .r-hr { border: none; border-top: 1px dashed #334155; margin: 8px 0; }
+    .r-row { display: flex; justify-content: space-between; gap: 8px; margin: 3px 0; }
+    .r-item { margin: 6px 0; }
+    .r-item-top { display: flex; justify-content: space-between; gap: 6px; font-weight: 700; }
+    .r-item-sub { display: flex; justify-content: space-between; gap: 6px; font-size: 11px; color: #475569; }
+    .r-strike { text-decoration: line-through; color: #64748b; margin-right: 4px; }
+    .r-total-usd { font-size: 15px; font-weight: 800; color: #0369a1; }
+    .r-total-khr { font-size: 14px; font-weight: 800; color: #0f172a; }
+
+    @media print {
+      body > *:not(#printInvoiceRoot) { display: none !important; }
+      #printInvoiceRoot { display: block !important; position: static !important; }
+      @page { size: 80mm auto; margin: 0; }
+      .receipt-80mm {
+        width: 80mm;
+        max-width: 80mm;
+        border: none;
+        padding: 4mm 3mm;
+        margin: 0;
+      }
     }
   </style>
 </head>
@@ -232,6 +295,28 @@
         <button class="btn" type="submit">💾 រក្សាទុកការកែប្រែ</button>
         <button class="btn btn-secondary" style="margin-top:8px;" type="button" onclick="closeEditModal()">បោះបង់</button>
       </form>
+    </div>
+  </div>
+
+  <!-- 80mm INVOICE MODAL -->
+  <div id="invoiceModal" class="inv-modal" onclick="if (event.target.id === 'invoiceModal') closeInvoiceModal()">
+    <div class="inv-panel" onclick="event.stopPropagation()">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <h2 style="margin:0;">🧾 Invoice 80mm — Food Bluer</h2>
+        <button type="button" class="del-btn" onclick="closeInvoiceModal()">✕</button>
+      </div>
+
+      <div class="inv-controls">
+        <label for="fxRateInput">អត្រាប្តូរប្រាក់ (៛/$):</label>
+        <input id="fxRateInput" type="number" step="10" min="100" value="4100" oninput="onFxRateChange(this.value)" />
+      </div>
+
+      <div id="printInvoiceRoot">
+        <div id="receipt80Content" class="receipt-80mm"></div>
+      </div>
+
+      <button type="button" class="btn" onclick="printInvoice80mm()">🖨️ ព្រីន Invoice 80mm</button>
+      <button type="button" class="btn btn-secondary" style="margin-top:8px;" onclick="closeInvoiceModal()">បិទ</button>
     </div>
   </div>
 
@@ -387,10 +472,146 @@
     let lastOrderId = null;
     const ETA_OPTIONS = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60];
     const ETA_STORAGE_KEY = "bluebite_order_etas";
+    const FX_RATE_STORAGE_KEY = "food_bluer_fx_rate_khr";
     let cachedCategories = [];
     let cachedRestaurants = [];
     let cachedMenu = [];
+    let cachedOrders = [];
+    let activeInvoiceOrderId = null;
     let editingContext = null; // { type: 'category' | 'restaurant' | 'menu', id }
+
+    function getFxRate() {
+      try {
+        const val = Number(localStorage.getItem(FX_RATE_STORAGE_KEY));
+        return Number.isFinite(val) && val > 0 ? val : 4100;
+      } catch (_) {
+        return 4100;
+      }
+    }
+
+    function setFxRate(rate) {
+      const n = Number(rate);
+      if (!Number.isFinite(n) || n <= 0) return;
+      try {
+        localStorage.setItem(FX_RATE_STORAGE_KEY, String(n));
+      } catch (_) {}
+    }
+
+    function formatKhr(usd) {
+      const khr = Math.round((Number(usd) || 0) * getFxRate() / 100) * 100;
+      return khr.toLocaleString("en-US") + " ៛";
+    }
+
+    function onFxRateChange(val) {
+      const rate = Number(val);
+      if (!Number.isFinite(rate) || rate <= 0) return;
+      setFxRate(rate);
+      if (activeInvoiceOrderId !== null) {
+        renderInvoice80mm(activeInvoiceOrderId);
+      }
+    }
+
+    function openInvoiceModal(orderId) {
+      activeInvoiceOrderId = orderId;
+      const fxInput = document.getElementById("fxRateInput");
+      if (fxInput) fxInput.value = getFxRate();
+      renderInvoice80mm(orderId);
+      document.getElementById("invoiceModal").classList.add("open");
+    }
+
+    function closeInvoiceModal() {
+      activeInvoiceOrderId = null;
+      document.getElementById("invoiceModal").classList.remove("open");
+    }
+
+    function printInvoice80mm() {
+      if (activeInvoiceOrderId !== null) {
+        renderInvoice80mm(activeInvoiceOrderId);
+      }
+      window.print();
+    }
+
+    function renderInvoice80mm(orderId) {
+      const order = cachedOrders.find(o => String(o.id) === String(orderId));
+      const el = document.getElementById("receipt80Content");
+      if (!order || !el) return;
+
+      const fxRate = getFxRate();
+      const items = Array.isArray(order.items) ? order.items : [];
+      let subtotalOrig = 0;
+      let subtotalSale = 0;
+
+      const itemsHtml = items.map(item => {
+        const qty = Math.max(1, Number(item.quantity ?? item.qty ?? 1));
+        const matchedMenu = cachedMenu.find(
+          m => String(m.id) === String(item.menu_item_id ?? item.menuItemId ?? "") ||
+               String(m.name || "").trim().toLowerCase() === String(item.name || "").trim().toLowerCase()
+        );
+        const unitSale = Number(item.price ?? matchedMenu?.price ?? 0) || 0;
+        const rawOrig = Number(item.original_price ?? matchedMenu?.original_price ?? 0);
+        const rawPct = Number(item.discount_percent ?? matchedMenu?.discount_percent ?? 0);
+        const hasOrig = Number.isFinite(rawOrig) && rawOrig > unitSale;
+        const unitOrig = hasOrig ? rawOrig : unitSale;
+        const discPct = rawPct > 0 ? Math.round(rawPct) : (hasOrig ? Math.round(((unitOrig - unitSale) / unitOrig) * 100) : 0);
+
+        const lineOrig = unitOrig * qty;
+        const lineSale = unitSale * qty;
+        subtotalOrig += lineOrig;
+        subtotalSale += lineSale;
+
+        return `
+          <div class="r-item">
+            <div class="r-item-top">
+              <span>${escapeHtml(item.name || "មុខម្ហូប")} x${qty}</span>
+              <span>$${lineSale.toFixed(2)}</span>
+            </div>
+            <div class="r-item-sub">
+              <span>
+                ${hasOrig ? `<span class="r-strike">$${unitOrig.toFixed(2)}</span>` : ""}
+                $${unitSale.toFixed(2)}/ea${discPct > 0 ? ` (${discPct}% OFF)` : ""}
+              </span>
+              <span>${formatKhr(lineSale)}</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      const totalAmount = Number(order.total_amount ?? subtotalSale) || 0;
+      const discountAmount = Math.max(0, subtotalOrig - (items.length ? subtotalSale : totalAmount));
+      const createdText = order.created_at
+        ? new Date(order.created_at).toLocaleString("km-KH")
+        : new Date().toLocaleString("km-KH");
+
+      const customerName = order.resolved_customer_name ?? order.customer_name ?? order.customer?.name ?? "-";
+      const customerPhone = order.resolved_customer_phone ?? order.customer_phone ?? order.customer?.phone ?? "-";
+      const customerAddress = order.resolved_customer_address ?? order.customer_address ?? order.delivery_address ?? order.customer?.address ?? "-";
+
+      el.innerHTML = `
+        <div class="r-center">
+          <div class="r-title">Food Bluer</div>
+          <div class="r-sub">វិក័យបត្រ 80mm • Official Receipt</div>
+          <div class="r-sub">${escapeHtml(createdText)}</div>
+        </div>
+        <hr class="r-hr" />
+        <div class="r-row"><span>Order #:</span><strong>#${escapeHtml(order.id)}</strong></div>
+        <div class="r-row"><span>Status:</span><strong>${escapeHtml(order.status || "CONFIRMED")}</strong></div>
+        <div class="r-row"><span>ភ្ញៀវ:</span><span>${escapeHtml(customerName)}</span></div>
+        <div class="r-row"><span>ទូរស័ព្ទ:</span><span>${escapeHtml(customerPhone)}</span></div>
+        <div class="r-row"><span>អាសយដ្ឋាន:</span><span>${escapeHtml(customerAddress)}</span></div>
+        <hr class="r-hr" />
+        ${itemsHtml || `<div class="r-center r-sub">គ្មានបញ្ជីមុខទំនិញ</div>`}
+        <hr class="r-hr" />
+        <div class="r-row"><span>អត្រាប្តូរប្រាក់:</span><strong>1$ = ${fxRate.toLocaleString("en-US")} ៛</strong></div>
+        ${discountAmount > 0 ? `
+          <div class="r-row"><span>តម្លៃដើម:</span><span>$${subtotalOrig.toFixed(2)}</span></div>
+          <div class="r-row"><span>Discount:</span><strong>-$${discountAmount.toFixed(2)} (${formatKhr(discountAmount)})</strong></div>
+        ` : ""}
+        <div class="r-row r-total-usd"><span>សរុប (USD):</span><span>$${totalAmount.toFixed(2)}</span></div>
+        <div class="r-row r-total-khr"><span>សរុប (KHR):</span><span>${formatKhr(totalAmount)}</span></div>
+        <hr class="r-hr" />
+        <div class="r-center r-sub">អរគុណសម្រាប់ការកុម្ម៉ង់ពី Food Bluer!</div>
+      `;
+    }
 
     function getMobileAppUrl() {
       return `${window.location.origin}/mobile.html`;
@@ -779,6 +1000,7 @@
       }
       const data = await res.json();
       const orders = data.orders || [];
+      cachedOrders = orders;
       const storedEtas = getStoredEtas();
 
       if (orders.length) {
@@ -816,8 +1038,9 @@
           return `
           <div class="item-row" style="align-items:flex-start; flex-direction:column; gap:6px;">
             <div style="width:100%; display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
-              <strong>Order #${o.id} • $${Number(o.total_amount).toFixed(2)}</strong>
+              <strong>Order #${o.id} • $${Number(o.total_amount).toFixed(2)} (${formatKhr(o.total_amount)})</strong>
               <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                <button type="button" class="inv-btn" onclick="openInvoiceModal(${o.id})">🧾 Invoice</button>
                 <select onchange="updateOrderEta(${o.id}, this.value, '${o.status}')" style="width:auto; padding:5px 8px; font-size:12px;">
                   <option value="">⏱️ នាទី</option>
                   ${ETA_OPTIONS.map(m =>
