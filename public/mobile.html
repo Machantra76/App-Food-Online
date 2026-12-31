@@ -4,50 +4,130 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>BlueBite Mobile</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <style>
-    :root { --bg: #eaf4ff; --card: #ffffff; --blue: #0284c7; --blue-dark: #0369a1; --blue-soft: #e0f2fe; --text: #0f172a; --muted: #64748b; }
-    * { box-sizing: border-box; font-family: "Plus Jakarta Sans", "Noto Sans Khmer", system-ui, sans-serif; }
+    :root {
+      --bg: #eaf4ff;
+      --card: #ffffff;
+      --blue: #0284c7;
+      --blue-dark: #0369a1;
+      --blue-soft: #e0f2fe;
+      --text: #0f172a;
+      --muted: #64748b;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 84px; }
-    .header { background: linear-gradient(135deg, var(--blue-dark), var(--blue)); color: #fff; padding: 16px; border-bottom-left-radius: 22px; border-bottom-right-radius: 22px; position: sticky; top: 0; z-index: 10; }
-    .search-box { width: 100%; padding: 11px 14px; border-radius: 14px; border: none; outline: none; font-size: 14px; background: #fff; }
-    .section-title { margin: 16px 14px 10px; font-size: 17px; font-weight: 700; color: var(--blue-dark); }
-    .card { background: var(--card); margin: 0 14px 12px; border-radius: 16px; padding: 12px; box-shadow: 0 4px 12px rgba(2,132,199,0.08); }
+    .header {
+      background: linear-gradient(135deg, var(--blue-dark), var(--blue));
+      color: #fff;
+      padding: 16px;
+      border-bottom-left-radius: 22px;
+      border-bottom-right-radius: 22px;
+      position: sticky; top: 0; z-index: 10;
+    }
+    .loc-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .search-box {
+      width: 100%; padding: 11px 14px; border-radius: 14px; border: none;
+      outline: none; font-size: 14px; background: #fff; color: var(--text);
+    }
+    .banner {
+      margin: 14px; padding: 16px; border-radius: 18px;
+      background: linear-gradient(120deg, #0ea5e9, #2563eb);
+      color: #fff; display: flex; justify-content: space-between; align-items: center;
+    }
+    .cats {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 0 14px;
+    }
+    .cat {
+      background: var(--card); border-radius: 14px; padding: 10px 6px;
+      text-align: center; font-size: 12px; font-weight: 600; cursor: pointer;
+      box-shadow: 0 2px 8px rgba(2, 132, 199, 0.08);
+    }
+    .section-title { margin: 18px 14px 10px; font-size: 17px; font-weight: 700; color: var(--blue-dark); }
+    .card {
+      background: var(--card); margin: 0 14px 14px; border-radius: 18px; overflow: hidden;
+      box-shadow: 0 4px 14px rgba(2, 132, 199, 0.1);
+    }
+    .card img { width: 100%; height: 150px; object-fit: cover; }
+    .card-body { padding: 12px 14px; }
+    .badge {
+      display: inline-block; background: var(--blue-soft); color: var(--blue-dark);
+      padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    }
     .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 14px; }
-    .menu-item { background: var(--card); border-radius: 16px; padding: 10px; position: relative; }
+    .menu-item {
+      background: var(--card); border-radius: 16px; padding: 10px;
+      box-shadow: 0 3px 10px rgba(2, 132, 199, 0.08); position: relative;
+    }
     .menu-item img { width: 100%; height: 100px; object-fit: cover; border-radius: 12px; }
-    .add-btn { position: absolute; right: 14px; top: 82px; width: 32px; height: 32px; border-radius: 50%; border: none; background: var(--blue); color: #fff; font-size: 20px; font-weight: 700; cursor: pointer; }
-    .badge { display: inline-block; background: var(--blue-soft); color: var(--blue-dark); padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
-    .timer-badge { display: inline-block; background: #fef3c7; color: #92400e; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; margin-top: 6px; }
-    .nav { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; display: flex; justify-content: space-around; padding: 10px 0; border-top: 1px solid #dbeafe; }
-    .nav button { background: none; border: none; color: var(--muted); font-weight: 700; font-size: 12px; cursor: pointer; }
+    .add-btn {
+      position: absolute; right: 14px; top: 82px; width: 32px; height: 32px;
+      border-radius: 50%; border: none; background: var(--blue); color: #fff;
+      font-size: 20px; font-weight: bold; cursor: pointer;
+    }
+    .nav {
+      position: fixed; bottom: 0; left: 0; right: 0; background: #fff;
+      display: flex; justify-content: space-around; padding: 10px 0;
+      border-top: 1px solid #dbeafe; z-index: 20;
+    }
+    .nav button, .nav a {
+      background: none; border: none; color: var(--muted); font-weight: 600;
+      font-size: 12px; cursor: pointer; text-decoration: none;
+    }
     .nav button.active { color: var(--blue); }
-    .btn-primary { width: 100%; padding: 13px; border: none; border-radius: 14px; background: var(--blue); color: #fff; font-weight: 700; font-size: 15px; cursor: pointer; }
+    .btn-primary {
+      width: 100%; padding: 13px; border: none; border-radius: 14px;
+      background: var(--blue); color: #fff; font-weight: 700; font-size: 15px; cursor: pointer;
+    }
     .hidden { display: none; }
   </style>
 </head>
 <body>
   <div class="header">
-    <div style="font-weight:800; font-size:16px; margin-bottom:10px;">📍 BlueBite Mobile</div>
-    <input id="searchInput" class="search-box" placeholder="ស្វែងរកមុខម្ហូប..." oninput="loadHome(this.value)" />
+    <div class="loc-row">
+      <div>
+        <div style="font-size:11px; opacity:.85;">ដឹកជញ្ជូនទៅកាន់</div>
+        <div style="font-weight:700; font-size:15px;">📍 Phnom Penh • AI Smart</div>
+      </div>
+      <a href="/admin.html" style="background:rgba(255,255,255,.22); color:#fff; text-decoration:none; padding:6px 10px; border-radius:12px; font-size:12px; font-weight:700;">+ Admin</a>
+    </div>
+    <input id="searchInput" class="search-box" placeholder="ស្វែងរកហាង ឬ មុខម្ហូប..." oninput="loadHome(this.value)" />
   </div>
 
+  <!-- TAB: HOME -->
   <div id="tab-home">
-    <div class="section-title">មុខម្ហូប</div>
+    <div class="banner">
+      <div>
+        <div style="font-weight:800; font-size:16px;">បញ្ចុះតម្លៃ 20% ថ្ងៃនេះ!</div>
+        <div style="font-size:12px; opacity:.9;">Cloud DB Sync • គ្មាន localStorage</div>
+      </div>
+      <div style="font-size:28px;">🍔</div>
+    </div>
+
+    <div class="cats">
+      <div class="cat" onclick="loadHome('')">🔥 Offers</div>
+      <div class="cat" onclick="loadHome('Burgers')">🍔 Burgers</div>
+      <div class="cat" onclick="loadHome('Asian')">🍜 Soups</div>
+      <div class="cat" onclick="loadHome('Pizza')">🍕 Pizza</div>
+    </div>
+
+    <div class="section-title">មុខម្ហូបពេញនិយម</div>
     <div id="menuList" class="menu-grid"></div>
+
+    <div class="section-title">ហាងអាហារណែនាំ</div>
+    <div id="restList"></div>
   </div>
 
+  <!-- TAB: CART -->
   <div id="tab-cart" class="hidden" style="padding:14px;">
-    <div class="section-title" style="margin:0 0 10px;">កន្ត្រក</div>
+    <div class="section-title" style="margin:0 0 12px;">កន្ត្រកទំនិញ (Neon Cloud DB)</div>
     <div id="cartItems"></div>
-    <input id="addrInput" class="search-box" style="margin:10px 0; border:1px solid #cbd5e1;" value="Phnom Penh, Cambodia" />
-    <button class="btn-primary" onclick="checkout()">បញ្ជាទិញ (<span id="cartTotal">$0.00</span>)</button>
+    <input id="addrInput" class="search-box" style="margin:12px 0; border:1px solid #cbd5e1;" value="Phnom Penh, Cambodia" />
+    <button class="btn-primary" onclick="checkout()">បញ្ជាទិញឥឡូវនេះ (<span id="cartTotal">$0.00</span>)</button>
   </div>
 
+  <!-- TAB: ORDERS -->
   <div id="tab-orders" class="hidden" style="padding:14px;">
-    <div class="section-title" style="margin:0 0 10px;">ស្ថានភាពការកុម្ម៉ង់</div>
+    <div class="section-title" style="margin:0 0 12px;">ប្រវត្តិការកុម្ម៉ង់</div>
     <div id="orderList"></div>
   </div>
 
@@ -55,34 +135,11 @@
     <button id="nav-home" class="active" onclick="switchTab('home')">🏠 Food</button>
     <button id="nav-cart" onclick="switchTab('cart')">🛒 Cart (<span id="cartBadge">0</span>)</button>
     <button id="nav-orders" onclick="switchTab('orders')">📦 Orders</button>
+    <a href="/admin.html">➕ Add</a>
   </div>
 
   <script>
     const USER_ID = 1;
-
-    function formatHMS(ms) {
-      const totalSec = Math.max(0, Math.floor(ms / 1000));
-      const m = Math.floor(totalSec / 60);
-      const s = totalSec % 60;
-      return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-    }
-
-    function renderLiveTimers() {
-      document.querySelectorAll("[data-order-eta]").forEach(el => {
-        const status = el.getAttribute("data-order-status");
-        const acceptedAt = el.getAttribute("data-accepted-at");
-        const etaRaw = el.getAttribute("data-order-eta");
-        const etaMins = etaRaw ? Number(etaRaw) : null;
-
-        if (status === "DELIVERED") return (el.textContent = "✅ បានដឹកជញ្ជូនរួចរាល់");
-        if (status === "CANCELLED") return (el.textContent = "❌ បានបោះបង់");
-        if (!etaMins) return (el.textContent = "⏱️ រង់ចាំ Admin កំណត់នាទី");
-        if (!acceptedAt) return (el.textContent = `⏱️ Admin កំណត់: ${etaMins} នាទី`);
-
-        const diff = new Date(acceptedAt).getTime() + etaMins * 60000 - Date.now();
-        el.textContent = diff > 0 ? `⏳ Admin កំណត់ ${etaMins} នាទី • នៅសល់ ${formatHMS(diff)}` : `⚠️ គ្រប់ ${etaMins} នាទី`;
-      });
-    }
 
     function switchTab(name) {
       ["home", "cart", "orders"].forEach(t => {
@@ -96,12 +153,29 @@
     async function loadHome(q = "") {
       const res = await fetch("/api/home?q=" + encodeURIComponent(q));
       const data = await res.json();
-      document.getElementById("menuList").innerHTML = (data.menu || []).map(m => `
+
+      document.getElementById("menuList").innerHTML = data.menu.map(m => `
         <div class="menu-item">
           <img src="${m.image_url}" alt="${m.name}" />
           <button class="add-btn" onclick="addCart(${m.id})">+</button>
           <div style="font-weight:700; font-size:13px; margin-top:8px;">${m.name}</div>
           <div style="color:#0284c7; font-weight:800; font-size:14px;">$${Number(m.price).toFixed(2)}</div>
+        </div>
+      `).join("");
+
+      document.getElementById("restList").innerHTML = data.restaurants.map(r => `
+        <div class="card">
+          <img src="${r.image_url}" alt="${r.name}" />
+          <div class="card-body">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong style="font-size:15px;">${r.name}</strong>
+              <span style="color:#0284c7; font-weight:700;">⭐ ${r.rating}</span>
+            </div>
+            <div style="color:#64748b; font-size:12px; margin:4px 0 8px;">
+              ${r.cuisine} • ${r.eta_minutes} នាទី • ដឹក $${Number(r.delivery_fee).toFixed(2)}
+            </div>
+            ${r.promo_tag ? `<span class="badge">${r.promo_tag}</span>` : ""}
+          </div>
         </div>
       `).join("");
     }
@@ -122,51 +196,54 @@
       const total = items.reduce((s, i) => s + Number(i.price) * i.quantity, 0);
       document.getElementById("cartBadge").textContent = count;
       document.getElementById("cartTotal").textContent = "$" + total.toFixed(2);
+
       document.getElementById("cartItems").innerHTML = items.length
-        ? items.map(i => `<div class="card"><strong>${i.name}</strong> • $${Number(i.price).toFixed(2)} x ${i.quantity}</div>`).join("")
-        : `<p style="color:#64748b;">កន្ត្រកទទេ</p>`;
+        ? items.map(i => `
+          <div class="card" style="margin:0 0 10px; padding:12px; display:flex; justify-content:space-between; align-items:center;">
+            <div>
+              <div style="font-weight:700;">${i.name}</div>
+              <div style="color:#0284c7; font-size:13px;">$${Number(i.price).toFixed(2)} x ${i.quantity}</div>
+            </div>
+            <div>
+              <button onclick="addCart(${i.menu_item_id}, -1)" style="padding:4px 10px;">-</button>
+              <button onclick="addCart(${i.menu_item_id}, 1)" style="padding:4px 10px;">+</button>
+            </div>
+          </div>
+        `).join("")
+        : `<p style="color:#64748b;">មិនទាន់មានមុខម្ហូបក្នុងកន្ត្រកទេ</p>`;
     }
 
     async function checkout() {
-      const deliveryAddress = document.getElementById("addrInput").value.trim();
+      const deliveryAddress = document.getElementById("addrInput").value;
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userId: USER_ID, deliveryAddress })
       });
       if (res.ok) {
+        alert("ការកុម្ម៉ង់ជោគជ័យ! រក្សាទុកក្នុង Neon Cloud DB រួចរាល់។");
         loadCart();
-        loadOrders();
         switchTab("orders");
       }
     }
 
     async function loadOrders() {
       const res = await fetch("/api/orders/" + USER_ID);
-      if (!res.ok) return;
       const { orders } = await res.json();
-      document.getElementById("orderList").innerHTML = (orders || []).map(o => `
-        <div class="card">
+      document.getElementById("orderList").innerHTML = orders.map(o => `
+        <div class="card" style="margin:0 0 10px; padding:12px;">
           <div style="display:flex; justify-content:space-between;">
             <strong>Order #${o.id}</strong>
             <span class="badge">${o.status}</span>
           </div>
-          <div style="font-size:13px; color:#475569; margin-top:4px;">📍 ${o.delivery_address}</div>
-          <div class="timer-badge"
-            data-order-status="${o.status}"
-            data-accepted-at="${o.accepted_at || ""}"
-            data-order-eta="${o.estimated_minutes ?? ""}"></div>
-          <div style="font-weight:800; color:#0284c7; margin-top:6px;">សរុប: $${Number(o.total_amount).toFixed(2)}</div>
+          <div style="font-size:13px; color:#475569; margin-top:6px;">📍 ${o.delivery_address}</div>
+          <div style="font-weight:800; color:#0284c7; margin-top:4px;">សរុប: $${Number(o.total_amount).toFixed(2)}</div>
         </div>
       `).join("");
-      renderLiveTimers();
     }
 
     loadHome();
     loadCart();
-    loadOrders();
-    setInterval(renderLiveTimers, 1000);
-    setInterval(loadOrders, 3000);
   </script>
 </body>
 </html>
