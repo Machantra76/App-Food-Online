@@ -93,40 +93,20 @@
       outline: none; font-size: 14px; font-weight: 500; background: #fff; color: var(--text);
     }
     .banner {
-      margin: 14px;
-      border-radius: 18px;
+      margin: 10px 14px 12px;
+      border-radius: 16px;
       overflow: hidden;
       background: var(--card);
       box-shadow: 0 4px 14px rgba(2, 132, 199, 0.12);
     }
     .banner img {
       width: 100%;
-      height: 148px;
+      height: 112px;
       object-fit: cover;
       display: block;
     }
-    .cats {
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 0 14px;
-    }
-    .cat {
-      background: var(--card); border-radius: 14px; padding: 9px 6px;
-      text-align: center; font-size: 12px; font-weight: 600; cursor: pointer;
-      box-shadow: 0 2px 8px rgba(2, 132, 199, 0.08);
-      display: flex; flex-direction: column; align-items: center; gap: 5px;
-      line-height: 1.35;
-      border: 2px solid transparent;
-      transition: transform 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
-    }
-    .cat:active { transform: scale(0.97); }
-    .cat.active {
-      border-color: var(--blue);
-      background: var(--blue-soft);
-      color: var(--blue-dark);
-      font-weight: 700;
-    }
-    .cat img { width: 38px; height: 38px; border-radius: 10px; object-fit: cover; }
     .section-title {
-      margin: 18px 14px 10px; font-size: 17px; font-weight: 700;
+      margin: 16px 14px 10px; font-size: 17px; font-weight: 700;
       color: var(--blue-dark); line-height: 1.4;
     }
     .card {
@@ -145,6 +125,47 @@
     .badge {
       display: inline-block; background: var(--blue-soft); color: var(--blue-dark);
       padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    }
+    .bbs-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 7px;
+      background: #e0f2fe;
+      color: #0369a1;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+    }
+    .rating-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: #0284c7;
+      font-weight: 800;
+      font-size: 13px;
+    }
+    .cuisine-big {
+      color: #1e293b;
+      font-size: 15px;
+      font-weight: 700;
+      margin: 6px 0 8px;
+      line-height: 1.4;
+    }
+    .like-btn {
+      border: 1px solid #bae6fd;
+      background: #f0f9ff;
+      color: #0369a1;
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .like-btn.liked {
+      background: #0284c7;
+      color: #ffffff;
+      border-color: #0284c7;
     }
     /* របារនាទី / ETA Progress Bar */
     .eta-wrap { margin-top: 8px; }
@@ -377,8 +398,6 @@
       />
     </div>
 
-    <div id="catList" class="cats"></div>
-
     <div class="section-title">ហាងអាហារណែនាំ</div>
     <div id="restList"></div>
   </div>
@@ -423,6 +442,7 @@
     const USER_ID = 1;
     const PROFILE_STORAGE_KEY = "bluebite_customer_profile_v1";
     const MY_ORDER_IDS_KEY = "bluebite_my_order_ids_v1";
+    const LIKED_REST_KEY = "bluebite_liked_restaurants_v1";
     let activeUserId = USER_ID;
     let customerProfile = {
       name: "",
@@ -431,14 +451,84 @@
       gps: null
     };
     let ordersPollTimer = null;
-    let cachedCategories = [];
     let cachedRestaurants = [];
     let cachedMenu = [];
     let cachedCartItems = [];
     let pendingCartIds = new Set();
     let selectedRestaurantId = null;
-    let activeCategory = "";
     let currentSearchQuery = "";
+
+    function loadLikedRestaurants() {
+      try {
+        const raw = localStorage.getItem(LIKED_REST_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return new Set(Array.isArray(arr) ? arr.map(String) : []);
+      } catch (_) {
+        return new Set();
+      }
+    }
+
+    function saveLikedRestaurants(set) {
+      try {
+        localStorage.setItem(LIKED_REST_KEY, JSON.stringify(Array.from(set)));
+      } catch (_) {}
+    }
+
+    // គណនាផ្កាយតាមចំនួនអ្នកពេញចិត្ត (Bayesian/weighted blend ជាមួយ baseline 4.8 ប្រសិនបើមិនទាន់មាន votes)
+    function getRestaurantRatingInfo(r) {
+      const likedSet = loadLikedRestaurants();
+      const idStr = String(r.id);
+      const isLiked = likedSet.has(idStr);
+
+      const baseVotes = Math.max(0, Number(r.likes_count ?? r.ratings_count ?? r.reviews_count ?? 0) || 0);
+      const localDelta = isLiked ? 1 : 0;
+      const totalVotes = baseVotes + localDelta;
+
+      const serverRating = Number(r.rating);
+      const hasServerRating = Number.isFinite(serverRating) && serverRating > 0;
+
+      if (totalVotes > 0) {
+        // ប្រើពិន្ទុពី server ជាមូលដ្ឋាន ហើយបន្ថែម/កែតាមចំនួនអ្នកពេញចិត្ត
+        const seedRating = hasServerRating ? serverRating : 4.8;
+        const priorWeight = 5;
+        const likeScore = 5.0;
+        const computed = ((seedRating * priorWeight) + (likeScore * localDelta)) / (priorWeight + localDelta);
+        return {
+          score: Math.min(5, Math.max(1, computed)).toFixed(1),
+          votes: totalVotes,
+          isLiked
+        };
+      }
+
+      return {
+        score: hasServerRating ? serverRating.toFixed(1) : "4.8",
+        votes: 0,
+        isLiked
+      };
+    }
+
+    async function toggleRestaurantLike(event, restaurantId) {
+      event.stopPropagation();
+      const idStr = String(restaurantId);
+      const likedSet = loadLikedRestaurants();
+      const nowLiked = !likedSet.has(idStr);
+      if (nowLiked) likedSet.add(idStr);
+      else likedSet.delete(idStr);
+      saveLikedRestaurants(likedSet);
+
+      renderRestaurants();
+      if (selectedRestaurantId !== null && String(selectedRestaurantId) === idStr) {
+        openRestaurantMenu(restaurantId);
+      }
+
+      try {
+        await fetch("/api/restaurants/" + encodeURIComponent(idStr) + "/like", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId: activeUserId, liked: nowLiked })
+        });
+      } catch (_) {}
+    }
 
     function loadMyOrderIds() {
       try {
@@ -750,13 +840,6 @@
       loadHome(currentSearchQuery);
     }
 
-    function selectCategory(catName) {
-      const normalized = String(catName || "").trim();
-      activeCategory = activeCategory === normalized ? "" : normalized;
-      renderCategories();
-      renderRestaurants();
-    }
-
     function backToRecommendedRestaurants() {
       selectedRestaurantId = null;
       switchTab("home");
@@ -777,18 +860,27 @@
       const rest = cachedRestaurants.find(r => String(r.id) === String(restaurantId));
       if (!rest) return;
       selectedRestaurantId = rest.id;
+      const ratingInfo = getRestaurantRatingInfo(rest);
 
       document.getElementById("selectedRestTitle").textContent = rest.name;
       document.getElementById("selectedRestHero").innerHTML = `
         <div class="rest-hero">
           <img src="${rest.image_url}" alt="${rest.name}" />
           <div class="card-body">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
               <strong style="font-size:16px; font-weight:700;">${rest.name}</strong>
-              <span class="num" style="color:#0284c7; font-weight:700;">⭐ ${rest.rating}</span>
+              <span style="display:inline-flex; align-items:center; gap:6px;">
+                <span class="bbs-tag">BBS</span>
+                <span class="rating-pill num">⭐ ${ratingInfo.score}</span>
+              </span>
             </div>
-            ${rest.cuisine ? `<div style="color:#64748b; font-size:12px; margin:4px 0 8px;">${rest.cuisine}</div>` : ""}
-            ${rest.promo_tag ? `<span class="badge">${rest.promo_tag}</span>` : ""}
+            ${rest.cuisine ? `<div class="cuisine-big">${rest.cuisine}</div>` : ""}
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              ${rest.promo_tag ? `<span class="badge">${rest.promo_tag}</span>` : `<span></span>`}
+              <button class="like-btn ${ratingInfo.isLiked ? "liked" : ""}" onclick="toggleRestaurantLike(event, ${rest.id})">
+                ${ratingInfo.isLiked ? "♥ ពេញចិត្ត" : "♡ ពេញចិត្ត"} ${ratingInfo.votes ? `(${ratingInfo.votes})` : ""}
+              </button>
+            </div>
           </div>
         </div>
       `;
@@ -819,79 +911,48 @@
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
-    function renderCategories() {
-      const catListEl = document.getElementById("catList");
-      if (!catListEl) return;
-      const allActive = !activeCategory ? "active" : "";
-      catListEl.innerHTML =
-        `<div class="cat ${allActive}" onclick="selectCategory('')">
-           <div style="width:38px;height:38px;border-radius:10px;background:#e0f2fe;color:#0369a1;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;">ALL</div>
-           <span>ទាំងអស់</span>
-         </div>` +
-        cachedCategories.map(c => {
-          const name = String(c.name || "");
-          const isActive = activeCategory && activeCategory.toLowerCase() === name.toLowerCase() ? "active" : "";
-          const encoded = encodeURIComponent(name);
-          return `
-            <div class="cat ${isActive}" onclick="selectCategory(decodeURIComponent('${encoded}'))">
-              <img src="${c.image_url}" alt="${name}" />
-              <span>${name}</span>
-            </div>
-          `;
-        }).join("");
-    }
-
     function renderRestaurants() {
       const restListEl = document.getElementById("restList");
       if (!restListEl) return;
 
-      let list = cachedRestaurants.slice();
-      if (activeCategory) {
-        const catLower = activeCategory.toLowerCase();
-        const matchingMenuRestIds = new Set(
-          cachedMenu
-            .filter(m => String(m.category || m.category_name || "").toLowerCase().includes(catLower))
-            .map(m => getMenuRestaurantId(m))
-            .filter(Boolean)
-        );
-        const filtered = list.filter(r => {
-          const hay = `${r.name || ""} ${r.cuisine || ""} ${r.category || ""} ${r.promo_tag || ""}`.toLowerCase();
-          return hay.includes(catLower) || matchingMenuRestIds.has(String(r.id));
-        });
-        if (filtered.length || !currentSearchQuery) {
-          list = filtered;
-        }
-      }
-
-      if (!list.length) {
-        restListEl.innerHTML = `<p style="color:#64748b; padding:0 14px;">រកមិនឃើញហាងសម្រាប់ category "${activeCategory || currentSearchQuery}" ទេ។</p>`;
+      if (!cachedRestaurants.length) {
+        restListEl.innerHTML = `<p style="color:#64748b; padding:0 14px;">រកមិនឃើញហាង${currentSearchQuery ? ` "${currentSearchQuery}"` : ""} ទេ។</p>`;
         return;
       }
 
-      restListEl.innerHTML = list.map(r => `
-        <div class="card clickable-rest" onclick="openRestaurantMenu(${r.id})">
-          <img src="${r.image_url}" alt="${r.name}" />
-          <div class="card-body">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <strong style="font-size:15px; font-weight:700;">${r.name}</strong>
-              <span class="num" style="color:#0284c7; font-weight:700;">⭐ ${r.rating}</span>
+      restListEl.innerHTML = cachedRestaurants.map(r => {
+        const ratingInfo = getRestaurantRatingInfo(r);
+        return `
+          <div class="card clickable-rest" onclick="openRestaurantMenu(${r.id})">
+            <img src="${r.image_url}" alt="${r.name}" />
+            <div class="card-body">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <strong style="font-size:15px; font-weight:700;">${r.name}</strong>
+                <span style="display:inline-flex; align-items:center; gap:6px;">
+                  <span class="bbs-tag">BBS</span>
+                  <span class="rating-pill num">⭐ ${ratingInfo.score}</span>
+                </span>
+              </div>
+              ${r.cuisine ? `<div class="cuisine-big">${r.cuisine}</div>` : ""}
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                ${r.promo_tag ? `<span class="badge">${r.promo_tag}</span>` : `<span></span>`}
+                <button class="like-btn ${ratingInfo.isLiked ? "liked" : ""}" onclick="toggleRestaurantLike(event, ${r.id})">
+                  ${ratingInfo.isLiked ? "♥ ពេញចិត្ត" : "♡ ពេញចិត្ត"} ${ratingInfo.votes ? `(${ratingInfo.votes})` : ""}
+                </button>
+              </div>
             </div>
-            ${r.cuisine ? `<div style="color:#64748b; font-size:12px; margin:4px 0 8px;">${r.cuisine}</div>` : ""}
-            ${r.promo_tag ? `<span class="badge">${r.promo_tag}</span>` : ""}
           </div>
-        </div>
-      `).join("");
+        `;
+      }).join("");
     }
 
     async function loadHome(q = "") {
       const res = await fetch("/api/home?q=" + encodeURIComponent(q));
       const data = await res.json();
 
-      cachedCategories = data.categories || [];
       cachedRestaurants = data.restaurants || [];
       cachedMenu = data.menu || [];
 
-      renderCategories();
       renderRestaurants();
 
       if (selectedRestaurantId !== null && !document.getElementById("tab-restaurant-menu").classList.contains("hidden")) {
