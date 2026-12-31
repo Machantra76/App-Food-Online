@@ -160,7 +160,7 @@ async function initDB() {
   }
 }
 
-// Sign Up / រក្សាទុក Profile ភ្ញៀវ + GPS
+// Sign Up / រក្សាទុក Profile ភ្ញៀវ + GPS (មិន overwrite user id=1 របស់អ្នកផ្សេង)
 app.post("/api/users/signup", async (req, res) => {
   const { userId, name, phone, address, gps } = req.body || {};
   const cleanName = String(name || "").trim();
@@ -183,7 +183,9 @@ app.post("/api/users/signup", async (req, res) => {
   try {
     let row;
     const requestedId = Number(userId);
-    if (Number.isInteger(requestedId) && requestedId > 0) {
+
+    // ប្រសិនបើមាន userId ដែលមិនមែន 1 (guest default) ទើប update user នោះ
+    if (Number.isInteger(requestedId) && requestedId > 1) {
       const existing = await pool.query("SELECT id FROM users WHERE id = $1", [requestedId]);
       if (existing.rows.length) {
         const updated = await pool.query(
@@ -199,6 +201,33 @@ app.post("/api/users/signup", async (req, res) => {
            WHERE id = $7
            RETURNING *`,
           [cleanName, cleanPhone, cleanAddress, validLat, validLng, validAccuracy, requestedId]
+        );
+        row = updated.rows[0];
+      }
+    }
+
+    // ប្រសិនបើមិនមាន row ពីខាងលើ សាករកតាមលេខទូរស័ព្ទ (លើកលែង guest)
+    if (!row) {
+      const byPhone = await pool.query(
+        `SELECT id FROM users
+         WHERE phone = $1 AND id > 1
+         ORDER BY id DESC LIMIT 1`,
+        [cleanPhone]
+      );
+      if (byPhone.rows.length) {
+        const updated = await pool.query(
+          `UPDATE users
+           SET name = $1,
+               phone = $2,
+               address = $3,
+               location_label = $3,
+               gps_lat = $4,
+               gps_lng = $5,
+               gps_accuracy = $6,
+               updated_at = NOW()
+           WHERE id = $7
+           RETURNING *`,
+          [cleanName, cleanPhone, cleanAddress, validLat, validLng, validAccuracy, byPhone.rows[0].id]
         );
         row = updated.rows[0];
       }
@@ -275,6 +304,7 @@ app.delete("/api/categories/:id", async (req, res) => {
   await pool.query("DELETE FROM categories WHERE id = $1", [id]);
   res.json({ ok: true });
 });
+
 app.delete("/api/orders/:id", async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) {
