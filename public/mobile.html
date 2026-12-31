@@ -42,12 +42,34 @@
     }
     .loc-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
     .header-badges { display: flex; align-items: center; gap: 8px; }
-    .live-clock {
-      background: rgba(255,255,255,.2);
-      padding: 6px 10px;
+    .bell-btn {
+      position: relative;
+      width: 38px;
+      height: 38px;
       border-radius: 12px;
-      font-size: 12px;
-      font-weight: 700;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      background: #ffffff;
+      color: #0284c7;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 3px 10px rgba(2, 132, 199, 0.25);
+    }
+    .bell-btn svg {
+      width: 20px;
+      height: 20px;
+      fill: #0284c7;
+    }
+    .bell-dot {
+      position: absolute;
+      top: 7px;
+      right: 8px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #0ea5e9;
+      border: 1.5px solid #ffffff;
     }
     .search-box {
       width: 100%; padding: 11px 14px; border-radius: 14px; border: none;
@@ -77,7 +99,14 @@
       background: var(--card); margin: 0 14px 14px; border-radius: 18px; overflow: hidden;
       box-shadow: 0 4px 14px rgba(2, 132, 199, 0.1);
     }
-    .card img { width: 100%; height: 150px; object-fit: cover; }
+    .card.clickable-rest {
+      cursor: pointer;
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+    .card.clickable-rest:active {
+      transform: scale(0.99);
+    }
+    .card img { width: 100%; height: 150px; object-fit: cover; display: block; }
     .card-body { padding: 12px 14px; }
     .badge {
       display: inline-block; background: var(--blue-soft); color: var(--blue-dark);
@@ -101,11 +130,35 @@
       background: var(--card); border-radius: 16px; padding: 10px;
       box-shadow: 0 3px 10px rgba(2, 132, 199, 0.08); position: relative;
     }
-    .menu-item img { width: 100%; height: 100px; object-fit: cover; border-radius: 12px; }
+    .menu-item img { width: 100%; height: 100px; object-fit: cover; border-radius: 12px; display: block; }
     .add-btn {
       position: absolute; right: 14px; top: 82px; width: 32px; height: 32px;
       border-radius: 50%; border: none; background: var(--blue); color: #fff;
       font-size: 20px; font-weight: 700; cursor: pointer;
+    }
+    .back-bar {
+      display: flex; align-items: center; gap: 10px;
+      margin: 14px; padding: 10px 12px; border-radius: 14px;
+      background: var(--card); box-shadow: 0 2px 8px rgba(2, 132, 199, 0.08);
+    }
+    .back-btn {
+      border: none; background: var(--blue-soft); color: var(--blue-dark);
+      font-weight: 700; font-size: 13px; padding: 7px 12px; border-radius: 10px; cursor: pointer;
+    }
+    .rest-hero {
+      margin: 0 14px 12px; border-radius: 18px; overflow: hidden;
+      background: var(--card); box-shadow: 0 4px 14px rgba(2, 132, 199, 0.1);
+    }
+    .rest-hero img { width: 100%; height: 155px; object-fit: cover; display: block; }
+    .notif-modal {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45);
+      z-index: 40; display: flex; align-items: flex-start; justify-content: flex-end;
+      padding: 68px 14px 14px;
+    }
+    .notif-panel {
+      width: 100%; max-width: 340px; background: #fff; border-radius: 18px;
+      padding: 14px; box-shadow: 0 12px 30px rgba(2, 132, 199, 0.25);
+      max-height: 70vh; overflow-y: auto;
     }
     .nav {
       position: fixed; bottom: 0; left: 0; right: 0; background: #fff;
@@ -132,14 +185,29 @@
         <div style="font-weight:700; font-size:15px;">📍 Phnom Penh • AI Smart</div>
       </div>
       <div class="header-badges">
-        <span id="liveClock" class="live-clock num">⏱️ --:--</span>
-        <span style="background:rgba(255,255,255,.2); padding:6px 10px; border-radius:12px; font-size:12px; font-weight:700;">PRO</span>
+        <button id="notifBellBtn" class="bell-btn" onclick="toggleNotifications()" aria-label="ការជូនដំណឹង" title="ការជូនដំណឹង">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2a6 6 0 0 0-6 6v3.586l-1.707 1.707A1 1 0 0 0 5 15h14a1 1 0 0 0 .707-1.707L18 11.586V8a6 6 0 0 0-6-6zm0 20a3 3 0 0 0 2.995-2.824L15 19H9a3 3 0 0 0 2.824 2.995L12 22z" />
+          </svg>
+          <span id="notifDot" class="bell-dot hidden"></span>
+        </button>
       </div>
     </div>
-    <input id="searchInput" class="search-box" placeholder="ស្វែងរកហាង ឬ មុខម្ហូប..." oninput="loadHome(this.value)" />
+    <input id="searchInput" class="search-box" placeholder="ស្វែងរកហាង ឬ មុខម្ហូប..." oninput="handleSearch(this.value)" />
   </div>
 
-  <!-- TAB: HOME -->
+  <!-- NOTIFICATION POPOVER -->
+  <div id="notifModal" class="notif-modal hidden" onclick="closeNotifications(event)">
+    <div class="notif-panel" onclick="event.stopPropagation()">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <strong style="color:var(--blue-dark); font-size:15px;">🔔 ការជូនដំណឹង</strong>
+        <button onclick="toggleNotifications()" style="border:none; background:var(--blue-soft); color:var(--blue-dark); border-radius:8px; padding:4px 9px; font-weight:700; cursor:pointer;">បិទ</button>
+      </div>
+      <div id="notifList" style="font-size:13px; color:#334155;">កំពុងផ្ទុក...</div>
+    </div>
+  </div>
+
+  <!-- TAB: HOME (បង្ហាញតែរូបហាងអាហារណែនាំ) -->
   <div id="tab-home">
     <div class="banner">
       <div>
@@ -151,11 +219,19 @@
 
     <div id="catList" class="cats"></div>
 
-    <div class="section-title">មុខម្ហូបពេញនិយម</div>
-    <div id="menuList" class="menu-grid"></div>
-
     <div class="section-title">ហាងអាហារណែនាំ</div>
     <div id="restList"></div>
+  </div>
+
+  <!-- VIEW: RECOMMENDED RESTAURANT MENU (ទំព័ររូបមុខម្ហូបរបស់ហាងអាហារណែនាំ) -->
+  <div id="tab-restaurant-menu" class="hidden">
+    <div class="back-bar">
+      <button class="back-btn" onclick="backToRecommendedRestaurants()">← ត្រឡប់ទៅ Food</button>
+      <div id="selectedRestTitle" style="font-weight:700; color:var(--blue-dark); font-size:15px;">មុខម្ហូបហាងអាហារណែនាំ</div>
+    </div>
+    <div id="selectedRestHero"></div>
+    <div class="section-title">រូបមុខម្ហូបរបស់ហាងអាហារណែនាំ</div>
+    <div id="menuList" class="menu-grid"></div>
   </div>
 
   <!-- TAB: CART -->
@@ -181,14 +257,9 @@
   <script>
     const USER_ID = 1;
     let ordersPollTimer = null;
-
-    function updateClock() {
-      const now = new Date();
-      const hh = String(now.getHours()).padStart(2, "0");
-      const mm = String(now.getMinutes()).padStart(2, "0");
-      const el = document.getElementById("liveClock");
-      if (el) el.textContent = `⏱️ ${hh}:${mm}`;
-    }
+    let cachedRestaurants = [];
+    let cachedMenu = [];
+    let selectedRestaurantId = null;
 
     function getOrderEtaInfo(order) {
       const rawStatus = String(order.status || "").toUpperCase();
@@ -210,10 +281,14 @@
     }
 
     function switchTab(name) {
-      ["home", "cart", "orders"].forEach(t => {
-        document.getElementById("tab-" + t).classList.toggle("hidden", t !== name);
-        document.getElementById("nav-" + t).classList.toggle("active", t === name);
+      ["home", "restaurant-menu", "cart", "orders"].forEach(t => {
+        const el = document.getElementById("tab-" + t);
+        if (el) el.classList.toggle("hidden", t !== name);
       });
+      document.getElementById("nav-home").classList.toggle("active", name === "home" || name === "restaurant-menu");
+      document.getElementById("nav-cart").classList.toggle("active", name === "cart");
+      document.getElementById("nav-orders").classList.toggle("active", name === "orders");
+
       if (ordersPollTimer) {
         clearInterval(ordersPollTimer);
         ordersPollTimer = null;
@@ -225,9 +300,112 @@
       }
     }
 
+    async function toggleNotifications() {
+      const modal = document.getElementById("notifModal");
+      const isOpening = modal.classList.contains("hidden");
+      modal.classList.toggle("hidden", !isOpening);
+      if (isOpening) {
+        document.getElementById("notifDot").classList.add("hidden");
+        await loadNotifications();
+      }
+    }
+
+    function closeNotifications(event) {
+      if (event.target.id === "notifModal") {
+        document.getElementById("notifModal").classList.add("hidden");
+      }
+    }
+
+    async function loadNotifications() {
+      try {
+        const res = await fetch("/api/orders/" + USER_ID);
+        const data = await res.json();
+        const orders = data.orders || [];
+        if (!orders.length) {
+          document.getElementById("notifList").innerHTML = `<p style="color:#64748b; margin:0;">មិនទាន់មានការជូនដំណឹងថ្មីទេ។</p>`;
+          return;
+        }
+        document.getElementById("notifList").innerHTML = orders.slice(0, 6).map(o => {
+          const eta = getOrderEtaInfo(o);
+          return `
+            <div style="padding:10px; border-radius:12px; background:#f0f9ff; margin-bottom:8px; border:1px solid #bae6fd;">
+              <div style="display:flex; justify-content:space-between; font-weight:700; color:#0369a1;">
+                <span class="num">Order #${o.id}</span>
+                <span>${o.status}</span>
+              </div>
+              <div style="font-size:12px; color:#475569; margin-top:3px;">${eta.label} • <span class="num">$${Number(o.total_amount).toFixed(2)}</span></div>
+            </div>
+          `;
+        }).join("");
+      } catch (e) {
+        document.getElementById("notifList").innerHTML = `<p style="color:#64748b; margin:0;">មិនអាចផ្ទុកការជូនដំណឹងបានទេ។</p>`;
+      }
+    }
+
+    function handleSearch(q) {
+      loadHome(q);
+    }
+
+    function backToRecommendedRestaurants() {
+      selectedRestaurantId = null;
+      switchTab("home");
+    }
+
+    function openRestaurantMenu(restaurantId) {
+      const rest = cachedRestaurants.find(r => String(r.id) === String(restaurantId));
+      if (!rest) return;
+      selectedRestaurantId = rest.id;
+
+      document.getElementById("selectedRestTitle").textContent = rest.name;
+      document.getElementById("selectedRestHero").innerHTML = `
+        <div class="rest-hero">
+          <img src="${rest.image_url}" alt="${rest.name}" />
+          <div class="card-body">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong style="font-size:16px; font-weight:700;">${rest.name}</strong>
+              <span class="num" style="color:#0284c7; font-weight:700;">⭐ ${rest.rating}</span>
+            </div>
+            <div class="num" style="color:#64748b; font-size:12px; margin:4px 0 8px;">
+              ${rest.cuisine} • ${rest.eta_minutes} នាទី • ដឹក $${Number(rest.delivery_fee).toFixed(2)}
+            </div>
+            ${rest.promo_tag ? `<span class="badge">${rest.promo_tag}</span>` : ""}
+          </div>
+        </div>
+      `;
+
+      const filteredMenu = cachedMenu.filter(m => {
+        if (m.restaurant_id !== undefined && m.restaurant_id !== null) {
+          return String(m.restaurant_id) === String(rest.id);
+        }
+        if (m.restaurantId !== undefined && m.restaurantId !== null) {
+          return String(m.restaurantId) === String(rest.id);
+        }
+        return true;
+      });
+
+      const listToRender = filteredMenu.length ? filteredMenu : cachedMenu;
+
+      document.getElementById("menuList").innerHTML = listToRender.length
+        ? listToRender.map(m => `
+          <div class="menu-item">
+            <img src="${m.image_url}" alt="${m.name}" />
+            <button class="add-btn" onclick="addCart(${m.id})">+</button>
+            <div style="font-weight:700; font-size:13px; margin-top:8px; line-height:1.4;">${m.name}</div>
+            <div class="num" style="color:#0284c7; font-weight:800; font-size:14px;">$${Number(m.price).toFixed(2)}</div>
+          </div>
+        `).join("")
+        : `<p style="color:#64748b; padding:0 14px;">មិនទាន់មានមុខម្ហូបសម្រាប់ហាងនេះទេ។</p>`;
+
+      switchTab("restaurant-menu");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
     async function loadHome(q = "") {
       const res = await fetch("/api/home?q=" + encodeURIComponent(q));
       const data = await res.json();
+
+      cachedRestaurants = data.restaurants || [];
+      cachedMenu = data.menu || [];
 
       const cats = data.categories || [];
       document.getElementById("catList").innerHTML =
@@ -242,17 +420,9 @@
           </div>
         `).join("");
 
-      document.getElementById("menuList").innerHTML = data.menu.map(m => `
-        <div class="menu-item">
-          <img src="${m.image_url}" alt="${m.name}" />
-          <button class="add-btn" onclick="addCart(${m.id})">+</button>
-          <div style="font-weight:700; font-size:13px; margin-top:8px; line-height:1.4;">${m.name}</div>
-          <div class="num" style="color:#0284c7; font-weight:800; font-size:14px;">$${Number(m.price).toFixed(2)}</div>
-        </div>
-      `).join("");
-
-      document.getElementById("restList").innerHTML = data.restaurants.map(r => `
-        <div class="card">
+      // នៅផ្នែក Food ទំព័រដើម បង្ហាញតែរូបហាងអាហារណែនាំ ហើយចុចដើម្បីលូតទៅទំព័រមុខម្ហូប
+      document.getElementById("restList").innerHTML = cachedRestaurants.map(r => `
+        <div class="card clickable-rest" onclick="openRestaurantMenu(${r.id})">
           <img src="${r.image_url}" alt="${r.name}" />
           <div class="card-body">
             <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -266,6 +436,10 @@
           </div>
         </div>
       `).join("");
+
+      if (selectedRestaurantId !== null && !document.getElementById("tab-restaurant-menu").classList.contains("hidden")) {
+        openRestaurantMenu(selectedRestaurantId);
+      }
     }
 
     async function addCart(menuItemId, delta = 1) {
@@ -312,6 +486,7 @@
       const data = await res.json();
       if (res.ok) {
         alert(`ការកុម្ម៉ង់ #${data.order.id} បានបញ្ជូនទៅ Admin រួចរាល់!`);
+        document.getElementById("notifDot").classList.remove("hidden");
         loadCart();
         switchTab("orders");
       }
@@ -363,8 +538,6 @@
       }).join("");
     }
 
-    updateClock();
-    setInterval(updateClock, 60000);
     loadHome();
     loadCart();
   </script>
