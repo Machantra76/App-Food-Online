@@ -275,6 +275,17 @@ app.delete("/api/categories/:id", async (req, res) => {
   await pool.query("DELETE FROM categories WHERE id = $1", [id]);
   res.json({ ok: true });
 });
+app.delete("/api/orders/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: "Invalid order id" });
+  }
+  const result = await pool.query("DELETE FROM orders WHERE id = $1 RETURNING id", [id]);
+  if (!result.rowCount) {
+    return res.status(404).json({ error: "Order not found" });
+  }
+  res.json({ ok: true, deletedId: result.rows[0].id });
+});
 
 // បញ្ចូលមុខទំនិញថ្មី
 app.post("/api/menu", async (req, res) => {
