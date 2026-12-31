@@ -66,6 +66,7 @@ async function initDB() {
       total_amount NUMERIC(10,2) NOT NULL,
       delivery_address TEXT NOT NULL,
       status VARCHAR(30) DEFAULT 'CONFIRMED',
+      eta_minutes INT,
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
     CREATE TABLE IF NOT EXISTS order_items (
@@ -81,6 +82,11 @@ async function initDB() {
   await pool.query(`
     ALTER TABLE menu_items
     ADD COLUMN IF NOT EXISTS category_id INT REFERENCES categories(id) ON DELETE SET NULL
+  `);
+
+  await pool.query(`
+    ALTER TABLE orders
+    ADD COLUMN IF NOT EXISTS eta_minutes INT
   `);
 
   const catCount = await pool.query("SELECT COUNT(*) FROM categories");
@@ -444,15 +450,30 @@ app.get("/api/orders/:userId", async (req, res) => {
 
 app.patch("/api/orders/:id/status", async (req, res) => {
   const id = Number(req.params.id);
-  const { status } = req.body;
+  const { status, eta_minutes, etaMinutes } = req.body;
   const allowed = ["CONFIRMED", "PREPARING", "DELIVERED", "COMPLETED", "CANCELLED"];
   if (!Number.isInteger(id) || !allowed.includes(status)) {
     return res.status(400).json({ error: "Invalid request" });
   }
+
+  const rawEta = eta_minutes ?? etaMinutes;
+  const hasEta = rawEta !== undefined && rawEta !== null && rawEta !== "";
+  const parsedEta = hasEta ? Number(rawEta) : null;
+  if (hasEta && (!Number.isInteger(parsedEta) || parsedEta < 0 || parsedEta > 240)) {
+    return res.status(400).json({ error: "Invalid eta_minutes" });
+  }
+
   const { rows } = await pool.query(
-    "UPDATE orders SET status = $1 WHERE id = $2 RETURNING *",
-    [status, id]
+    `UPDATE orders
+     SET status = $1,
+         eta_minutes = COALESCE($2, eta_minutes)
+     WHERE id = $3
+     RETURNING *`,
+    [status, parsedEta, id]
   );
+  if (!rows.length) {
+    return res.status(404).json({ error: "Order not found" });
+  }
   res.json({ order: rows[0] });
 });
 
