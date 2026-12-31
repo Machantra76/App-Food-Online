@@ -236,6 +236,7 @@
 
     async function loadOrders() {
       const res = await fetch("/api/orders/" + USER_ID);
+      if (!res.ok) return;
       const { orders } = await res.json();
       latestOrders = orders || [];
 
@@ -259,11 +260,10 @@
 
     loadHome();
     loadCart();
+    loadOrders();
     setInterval(renderLiveTimers, 1000);
     setInterval(() => {
-      if (!document.getElementById("tab-orders").classList.contains("hidden")) {
-        loadOrders();
-      }
+      loadOrders();
     }, 5000);
   </script>
 </body>
