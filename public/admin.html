@@ -351,14 +351,15 @@
     }
 
     function renderOrderCustomerInfo(o) {
-      const name = o.resolved_customer_name || o.customer_name || "-";
-      const phone = o.resolved_customer_phone || o.customer_phone || "-";
-      const address = o.resolved_customer_address || o.delivery_address || "-";
-      const lat = o.resolved_gps_lat ?? o.gps_lat;
-      const lng = o.resolved_gps_lng ?? o.gps_lng;
-      const acc = o.resolved_gps_accuracy ?? o.gps_accuracy;
+      const name = o.resolved_customer_name ?? o.customer_name ?? o.customer?.name ?? "មិនទាន់មានឈ្មោះ";
+      const phone = o.resolved_customer_phone ?? o.customer_phone ?? o.customer?.phone ?? "មិនទាន់មានលេខទូរស័ព្ទ";
+      const address = o.resolved_customer_address ?? o.customer_address ?? o.delivery_address ?? "មិនទាន់មាន Address";
+      const lat = o.resolved_gps_lat ?? o.gps_lat ?? o.gps?.lat ?? o.customer?.gps?.lat;
+      const lng = o.resolved_gps_lng ?? o.gps_lng ?? o.gps?.lng ?? o.customer?.gps?.lng;
+      const acc = o.resolved_gps_accuracy ?? o.gps_accuracy ?? o.gps?.accuracy ?? o.customer?.gps?.accuracy;
 
       const hasGps = lat !== null && lat !== undefined && lng !== null && lng !== undefined
+        && lat !== "" && lng !== ""
         && Number.isFinite(Number(lat)) && Number.isFinite(Number(lng));
       const latNum = hasGps ? Number(lat) : null;
       const lngNum = hasGps ? Number(lng) : null;
