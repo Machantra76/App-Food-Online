@@ -29,6 +29,11 @@ async function initDB() {
       location_label VARCHAR(120) DEFAULT 'Phnom Penh',
       is_pro BOOLEAN DEFAULT TRUE
     );
+    CREATE TABLE IF NOT EXISTS categories (
+      id SERIAL PRIMARY KEY,
+      name VARCHAR(100) NOT NULL,
+      image_url TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS restaurants (
       id SERIAL PRIMARY KEY,
       name VARCHAR(140) NOT NULL,
@@ -42,6 +47,7 @@ async function initDB() {
     CREATE TABLE IF NOT EXISTS menu_items (
       id SERIAL PRIMARY KEY,
       restaurant_id INT REFERENCES restaurants(id) ON DELETE CASCADE,
+      category_id INT REFERENCES categories(id) ON DELETE SET NULL,
       name VARCHAR(140) NOT NULL,
       price NUMERIC(10,2) NOT NULL,
       original_price NUMERIC(10,2),
@@ -64,6 +70,22 @@ async function initDB() {
     );
   `);
 
+  // ធានាថា Database ចាស់លើ Neon ក៏មាន column category_id ដែរ
+  await pool.query(`
+    ALTER TABLE menu_items
+    ADD COLUMN IF NOT EXISTS category_id INT REFERENCES categories(id) ON DELETE SET NULL
+  `);
+
+  const catCount = await pool.query("SELECT COUNT(*) FROM categories");
+  if (Number(catCount.rows[0].count) === 0) {
+    await pool.query(`
+      INSERT INTO categories (name, image_url) VALUES
+        ('Burgers', 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=400'),
+        ('Asian', 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=400'),
+        ('Pizza', 'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=400')
+    `);
+  }
+
   const count = await pool.query("SELECT COUNT(*) FROM restaurants");
   if (Number(count.rows[0].count) === 0) {
     await pool.query(
@@ -77,49 +99,187 @@ async function initDB() {
         ('Napoli Blue Pizza', 'Pizza', 4.7, 30, 0.80, 'Combo Deal', 'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=900')
       RETURNING id
     `);
+    const cats = await pool.query("SELECT id, name FROM categories ORDER BY id");
+    const burgerCat = cats.rows.find((c) => c.name === "Burgers")?.id || null;
+    const asianCat = cats.rows.find((c) => c.name === "Asian")?.id || null;
+    const pizzaCat = cats.rows.find((c) => c.name === "Pizza")?.id || null;
+
     await pool.query(
-      `INSERT INTO menu_items (restaurant_id, name, price, original_price, image_url) VALUES
-        ($1, 'Double Blue Cheese Burger', 5.50, 6.90, 'https://images.unsplash.com/photo-1550547660-d9450f859349?w=600'),
-        ($1, 'Crispy Golden Fries', 2.20, 2.80, 'https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=600'),
-        ($2, 'Spicy Tonkotsu Ramen', 6.20, 7.50, 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=600'),
-        ($3, 'Margherita Woodfire Pizza', 8.90, 10.50, 'https://images.unsplash.com/photo-1574071318508-1cdbab80d002?w=600')`,
-      [r.rows[0].id, r.rows[1].id, r.rows[2].id]
+      `INSERT INTO menu_items (restaurant_id, category_id, name, price, original_price, image_url) VALUES
+        ($1, $4, 'Double Blue Cheese Burger', 5.50, 6.90, 'https://images.unsplash.com/photo-1550547660-d9450f859349?w=600'),
+        ($1, $4, 'Crispy Golden Fries', 2.20, 2.80, 'https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=600'),
+        ($2, $5, 'Spicy Tonkotsu Ramen', 6.20, 7.50, 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=600'),
+        ($3, $6, 'Margherita Woodfire Pizza', 8.90, 10.50, 'https://images.unsplash.com/photo-1574071318508-1cdbab80d002?w=600')`,
+      [r.rows[0].id, r.rows[1].id, r.rows[2].id, burgerCat, asianCat, pizzaCat]
     );
   }
 }
 
-// ទាញទិន្នន័យហាង និងមុខម្ហូប
+// ទាញទិន្នន័យ Categories, ហាង និងមុខម្ហូប
 app.get("/api/home", async (req, res) => {
   const q = (req.query.q || "").trim();
-  const [restaurants, menu] = await Promise.all([
+  const [categories, restaurants, menu] = await Promise.all([
+    pool.query("SELECT * FROM categories ORDER BY id DESC"),
     q
       ? pool.query("SELECT * FROM restaurants WHERE name ILIKE $1 OR cuisine ILIKE $1 ORDER BY id DESC", [`%${q}%`])
       : pool.query("SELECT * FROM restaurants ORDER BY id DESC"),
     q
-      ? pool.query("SELECT * FROM menu_items WHERE name ILIKE $1 ORDER BY id DESC", [`%${q}%`])
-      : pool.query("SELECT * FROM menu_items ORDER BY id DESC"),
+      ? pool.query(
+          `SELECT m.*, c.name AS category_name, c.image_url AS category_image
+           FROM menu_items m
+           LEFT JOIN categories c ON c.id = m.category_id
+           WHERE m.name ILIKE $1 OR c.name ILIKE $1
+           ORDER BY m.id DESC`,
+          [`%${q}%`]
+        )
+      : pool.query(
+          `SELECT m.*, c.name AS category_name, c.image_url AS category_image
+           FROM menu_items m
+           LEFT JOIN categories c ON c.id = m.category_id
+           ORDER BY m.id DESC`
+        ),
   ]);
-  res.json({ restaurants: restaurants.rows, menu: menu.rows });
+  res.json({
+    categories: categories.rows,
+    restaurants: restaurants.rows,
+    menu: menu.rows,
+  });
 });
 
-// បញ្ចូលមុខទំនិញថ្មី
+// បញ្ចូល Category ថ្មី
+app.post("/api/categories", async (req, res) => {
+  const { name, imageUrl } = req.body;
+  if (!name || !name.trim()) {
+    return res.status(400).json({ error: "Missing category name" });
+  }
+  const { rows } = await pool.query(
+    `INSERT INTO categories (name, image_url)
+     VALUES ($1, $2) RETURNING *`,
+    [
+      name.trim(),
+      (imageUrl || "").trim() || "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=400",
+    ]
+  );
+  res.status(201).json({ category: rows[0] });
+});
+
+// លុប Category ផ្ទាល់
+app.delete("/api/categories/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: "Invalid category id" });
+  }
+  await pool.query("DELETE FROM categories WHERE id = $1", [id]);
+  res.json({ ok: true });
+});
+
+// បញ្ចូលមុខទំនិញថ្មី (អាចជ្រើស categoryId ឬបញ្ចូល categoryName + categoryImageUrl ថ្មីផ្ទាល់)
 app.post("/api/menu", async (req, res) => {
-  const { restaurantId, name, price, originalPrice, imageUrl } = req.body;
+  const {
+    restaurantId,
+    categoryId,
+    categoryName,
+    categoryImageUrl,
+    name,
+    price,
+    originalPrice,
+    imageUrl,
+  } = req.body;
+
   if (!restaurantId || !name || price == null) {
     return res.status(400).json({ error: "Missing fields" });
   }
-  const { rows } = await pool.query(
-    `INSERT INTO menu_items (restaurant_id, name, price, original_price, image_url)
-     VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-    [
-      Number(restaurantId),
-      name.trim(),
-      Number(price),
-      originalPrice ? Number(originalPrice) : null,
-      (imageUrl || "").trim() || "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=600",
-    ]
-  );
-  res.status(201).json({ item: rows[0] });
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    let finalCategoryId = categoryId ? Number(categoryId) : null;
+
+    if (categoryName && categoryName.trim()) {
+      const existing = await client.query(
+        "SELECT id FROM categories WHERE LOWER(name) = LOWER($1) LIMIT 1",
+        [categoryName.trim()]
+      );
+      if (existing.rows.length) {
+        finalCategoryId = existing.rows[0].id;
+        if (categoryImageUrl && categoryImageUrl.trim()) {
+          await client.query("UPDATE categories SET image_url = $1 WHERE id = $2", [
+            categoryImageUrl.trim(),
+            finalCategoryId,
+          ]);
+        }
+      } else {
+        const createdCat = await client.query(
+          "INSERT INTO categories (name, image_url) VALUES ($1, $2) RETURNING id",
+          [
+            categoryName.trim(),
+            (categoryImageUrl || "").trim() ||
+              "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=400",
+          ]
+        );
+        finalCategoryId = createdCat.rows[0].id;
+      }
+    }
+
+    const { rows } = await client.query(
+      `INSERT INTO menu_items (restaurant_id, category_id, name, price, original_price, image_url)
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+      [
+        Number(restaurantId),
+        finalCategoryId,
+        name.trim(),
+        Number(price),
+        originalPrice ? Number(originalPrice) : null,
+        (imageUrl || "").trim() || "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=600",
+      ]
+    );
+
+    await client.query("COMMIT");
+    res.status(201).json({ item: rows[0] });
+  } catch (err) {
+    await client.query("ROLLBACK");
+    res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
+  }
+});
+
+// លុបមុខទំនិញ + លុប Category របស់វាផងដែរ (ប្រសិនបើគ្មានមុខទំនិញផ្សេងកំពុងប្រើ)
+app.delete("/api/menu/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: "Invalid menu id" });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const target = await client.query(
+      "DELETE FROM menu_items WHERE id = $1 RETURNING category_id",
+      [id]
+    );
+    const categoryId = target.rows[0]?.category_id;
+    let deletedCategory = false;
+
+    if (categoryId) {
+      const remaining = await client.query(
+        "SELECT COUNT(*) FROM menu_items WHERE category_id = $1",
+        [categoryId]
+      );
+      if (Number(remaining.rows[0].count) === 0) {
+        await client.query("DELETE FROM categories WHERE id = $1", [categoryId]);
+        deletedCategory = true;
+      }
+    }
+
+    await client.query("COMMIT");
+    res.json({ ok: true, deletedCategory });
+  } catch (err) {
+    await client.query("ROLLBACK");
+    res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
+  }
 });
 
 // បញ្ចូលហាងថ្មី
@@ -141,10 +301,17 @@ app.post("/api/restaurants", async (req, res) => {
   res.status(201).json({ restaurant: rows[0] });
 });
 
-// លុបមុខទំនិញ
-app.delete("/api/menu/:id", async (req, res) => {
-  await pool.query("DELETE FROM menu_items WHERE id = $1", [req.params.id]);
-  res.json({ ok: true });
+// លុបហាងអាហារណែនាំ (និងមុខម្ហូបរបស់វាតាម CASCADE)
+app.delete("/api/restaurants/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: "Invalid restaurant id" });
+  }
+  const result = await pool.query("DELETE FROM restaurants WHERE id = $1 RETURNING id", [id]);
+  if (!result.rowCount) {
+    return res.status(404).json({ error: "Restaurant not found" });
+  }
+  res.json({ ok: true, deletedId: result.rows[0].id });
 });
 
 // កន្ត្រកទំនិញក្នុង Cloud DB
@@ -199,4 +366,4 @@ app.get("/api/orders/:userId", async (req, res) => {
 const PORT = process.env.PORT || 3000;
 initDB().then(() => {
   app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
-});
+  });
