@@ -350,7 +350,7 @@
       reader.readAsDataURL(file);
     }
 
-    function renderOrderCustomerInfo(o) {
+    function buildCustomerBox(o) {
       const name = o.resolved_customer_name ?? o.customer_name ?? o.customer?.name ?? "មិនទាន់មានឈ្មោះ";
       const phone = o.resolved_customer_phone ?? o.customer_phone ?? o.customer?.phone ?? "មិនទាន់មានលេខទូរស័ព្ទ";
       const address = o.resolved_customer_address ?? o.customer_address ?? o.delivery_address ?? "មិនទាន់មាន Address";
@@ -363,24 +363,36 @@
         && Number.isFinite(Number(lat)) && Number.isFinite(Number(lng));
       const latNum = hasGps ? Number(lat) : null;
       const lngNum = hasGps ? Number(lng) : null;
-      const mapUrl = hasGps ? `https://maps.google.com/?q=${latNum},${lngNum}` : "";
       const accText = acc !== null && acc !== undefined && Number.isFinite(Number(acc))
         ? ` (±${Math.round(Number(acc))}m)`
         : "";
 
-      return `
-        <div class="customer-box">
-          <div>👤 <strong>ឈ្មោះ:</strong> ${escapeHtml(name)} • 📞 <strong>ទូរស័ព្ទ:</strong> ${escapeHtml(phone)}</div>
-          <div>📍 <strong>Address:</strong> ${escapeHtml(address)}</div>
-          <div>
-            🛰️ <strong>GPS:</strong> ${
-              hasGps
-                ? `${latNum.toFixed(5)}, ${lngNum.toFixed(5)}${accText} • <a class="map-link" href="${mapUrl}" target="_blank" rel="noopener noreferrer">បើក Google Maps</a>`
-                : "មិនមាន GPS"
-            }
-          </div>
-        </div>
-      `;
+      const box = document.createElement("div");
+      box.className = "customer-box";
+
+      const line1 = document.createElement("div");
+      line1.textContent = `👤 ឈ្មោះ: ${name} • 📞 ទូរស័ព្ទ: ${phone}`;
+
+      const line2 = document.createElement("div");
+      line2.textContent = `📍 Address: ${address}`;
+
+      const line3 = document.createElement("div");
+      if (hasGps) {
+        const mapUrl = `https://maps.google.com/?q=${latNum},${lngNum}`;
+        line3.append(`🛰️ GPS: ${latNum.toFixed(5)}, ${lngNum.toFixed(5)}${accText} • `);
+        const a = document.createElement("a");
+        a.className = "map-link";
+        a.href = mapUrl;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = "បើក Google Maps";
+        line3.appendChild(a);
+      } else {
+        line3.textContent = "🛰️ GPS: មិនមាន GPS";
+      }
+
+      box.append(line1, line2, line3);
+      return box;
     }
 
     async function loadOrdersAdmin() {
@@ -440,15 +452,11 @@
           controls.append(etaSelect, statusSelect);
           top.append(title, controls);
 
-          const customerWrap = document.createElement("div");
-          customerWrap.style.width = "100%";
-          customerWrap.innerHTML = renderOrderCustomerInfo(o);
-
           const itemsDiv = document.createElement("div");
           itemsDiv.style.cssText = "font-size:12px; color:#0369a1;";
           itemsDiv.textContent = (o.items || []).map(i => `${i.name} x${i.quantity}`).join(", ");
 
-          row.append(top, customerWrap, itemsDiv);
+          row.append(top, buildCustomerBox(o), itemsDiv);
           container.appendChild(row);
         }
       } catch (err) {
