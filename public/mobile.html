@@ -405,20 +405,32 @@
     let selectedRestaurantId = null;
 
     function saveProfileToStorage() {
+      const payload = JSON.stringify({
+        userId: activeUserId,
+        name: customerProfile.name,
+        phone: customerProfile.phone,
+        address: customerProfile.address,
+        gps: customerProfile.gps
+      });
       try {
-        localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify({
-          userId: activeUserId,
-          name: customerProfile.name,
-          phone: customerProfile.phone,
-          address: customerProfile.address,
-          gps: customerProfile.gps
-        }));
+        localStorage.setItem(PROFILE_STORAGE_KEY, payload);
+      } catch (_) {}
+      try {
+        sessionStorage.setItem(PROFILE_STORAGE_KEY, payload);
       } catch (_) {}
     }
 
     function loadProfileFromStorage() {
       try {
-        const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
+        let raw = null;
+        try {
+          raw = localStorage.getItem(PROFILE_STORAGE_KEY);
+        } catch (_) {}
+        if (!raw) {
+          try {
+            raw = sessionStorage.getItem(PROFILE_STORAGE_KEY);
+          } catch (_) {}
+        }
         if (!raw) return false;
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== "object") return false;
@@ -479,8 +491,19 @@
           return;
         }
         if (statusEl) statusEl.textContent = "កំពុងទាញទីតាំង GPS...";
+
+        let settled = false;
+        const guardTimer = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          resolve(customerProfile.gps);
+        }, 5500);
+
         navigator.geolocation.getCurrentPosition(
           (pos) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(guardTimer);
             const gps = {
               lat: pos.coords.latitude,
               lng: pos.coords.longitude,
@@ -495,12 +518,15 @@
             resolve(gps);
           },
           (err) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(guardTimer);
             if (statusEl) {
               statusEl.textContent = `មិនអាចយក GPS បានទេ (${err.message || "សូមអនុញ្ញាត Location"})`;
             }
             resolve(customerProfile.gps);
           },
-          { enableHighAccuracy: true, timeout: 10000 }
+          { enableHighAccuracy: false, maximumAge: 60000, timeout: 5000 }
         );
       });
     }
@@ -936,11 +962,26 @@
       }).join("");
     }
 
-    const hasSavedProfile = loadProfileFromStorage();
-    if (hasSavedProfile) {
-      document.getElementById("signupModal").classList.add("hidden");
+    function syncSignupModalVisibility() {
+      const hasSaved = loadProfileFromStorage();
+      const modal = document.getElementById("signupModal");
+      if (modal) {
+        modal.classList.toggle("hidden", hasSaved);
+      }
+      updateCustomerSummaryUI();
+      return hasSaved;
     }
-    updateCustomerSummaryUI();
+
+    syncSignupModalVisibility();
+    window.addEventListener("pageshow", () => {
+      syncSignupModalVisibility();
+    });
+    window.addEventListener("storage", (e) => {
+      if (e.key === PROFILE_STORAGE_KEY) {
+        syncSignupModalVisibility();
+      }
+    });
+
     loadHome();
     loadCart();
     loadOrders();
