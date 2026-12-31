@@ -86,6 +86,7 @@ async function initDB() {
       name VARCHAR(140) NOT NULL,
       price NUMERIC(10,2) NOT NULL,
       original_price NUMERIC(10,2),
+      discount_percent NUMERIC(5,2) NOT NULL DEFAULT 0,
       image_url TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS cart_items (
@@ -129,7 +130,8 @@ async function initDB() {
 
   await pool.query(`
     ALTER TABLE menu_items
-    ADD COLUMN IF NOT EXISTS category_id INT REFERENCES categories(id) ON DELETE SET NULL
+    ADD COLUMN IF NOT EXISTS category_id INT REFERENCES categories(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS discount_percent NUMERIC(5,2) NOT NULL DEFAULT 0
   `);
 
   await pool.query(`
@@ -186,11 +188,11 @@ async function initDB() {
     const pizzaCat = cats.rows.find((c) => c.name === "Pizza")?.id || null;
 
     await pool.query(
-      `INSERT INTO menu_items (restaurant_id, category_id, name, price, original_price, image_url) VALUES
-        ($1, $4, 'Double Blue Cheese Burger', 5.50, 6.90, 'https://images.unsplash.com/photo-1550547660-d9450f859349?w=600'),
-        ($1, $4, 'Crispy Golden Fries', 2.20, 2.80, 'https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=600'),
-        ($2, $5, 'Spicy Tonkotsu Ramen', 6.20, 7.50, 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=600'),
-        ($3, $6, 'Margherita Woodfire Pizza', 8.90, 10.50, 'https://images.unsplash.com/photo-1574071318508-1cdbab80d002?w=600')`,
+      `INSERT INTO menu_items (restaurant_id, category_id, name, price, original_price, discount_percent, image_url) VALUES
+        ($1, $4, 'Double Blue Cheese Burger', 5.50, 6.90, 20.29, 'https://images.unsplash.com/photo-1550547660-d9450f859349?w=600'),
+        ($1, $4, 'Crispy Golden Fries', 2.20, 2.80, 21.43, 'https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=600'),
+        ($2, $5, 'Spicy Tonkotsu Ramen', 6.20, 7.50, 17.33, 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=600'),
+        ($3, $6, 'Margherita Woodfire Pizza', 8.90, 10.50, 15.24, 'https://images.unsplash.com/photo-1574071318508-1cdbab80d002?w=600')`,
       [r.rows[0].id, r.rows[1].id, r.rows[2].id, burgerCat, asianCat, pizzaCat]
     );
   }
@@ -467,7 +469,7 @@ app.delete("/api/orders/:id", async (req, res) => {
   res.json({ ok: true, deletedId: result.rows[0].id });
 });
 
-// បញ្ចូលមុខទំនិញថ្មី
+// បញ្ចូលមុខទំនិញថ្មី (គាំទ្រ original_price + discount_percent + price)
 app.post("/api/menu", async (req, res) => {
   const {
     restaurantId,
@@ -477,10 +479,11 @@ app.post("/api/menu", async (req, res) => {
     name,
     price,
     originalPrice,
+    discountPercent,
     imageUrl,
   } = req.body;
 
-  if (!restaurantId || !name || price == null) {
+  if (!restaurantId || !name || (price == null && originalPrice == null)) {
     return res.status(400).json({ error: "Missing fields" });
   }
 
@@ -515,15 +518,44 @@ app.post("/api/menu", async (req, res) => {
       }
     }
 
+    const rawOrig =
+      originalPrice !== undefined && originalPrice !== null && String(originalPrice).trim() !== ""
+        ? Number(originalPrice)
+        : null;
+    const rawPct =
+      discountPercent !== undefined && discountPercent !== null && String(discountPercent).trim() !== ""
+        ? Number(discountPercent)
+        : null;
+    const rawPrice =
+      price !== undefined && price !== null && String(price).trim() !== "" ? Number(price) : null;
+
+    let finalOriginalPrice = Number.isFinite(rawOrig) && rawOrig > 0 ? rawOrig : null;
+    let finalDiscountPercent =
+      Number.isFinite(rawPct) && rawPct >= 0 && rawPct <= 100 ? rawPct : 0;
+    let finalPrice = Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : 0;
+
+    if (finalOriginalPrice && Number.isFinite(rawPct) && rawPct > 0 && rawPct <= 100) {
+      finalPrice = Number((finalOriginalPrice * (1 - rawPct / 100)).toFixed(2));
+      finalDiscountPercent = Number(rawPct.toFixed(2));
+    } else if (finalOriginalPrice && finalOriginalPrice > finalPrice && finalPrice > 0) {
+      finalDiscountPercent = Number(
+        (((finalOriginalPrice - finalPrice) / finalOriginalPrice) * 100).toFixed(2)
+      );
+    } else {
+      finalOriginalPrice = null;
+      finalDiscountPercent = 0;
+    }
+
     const { rows } = await client.query(
-      `INSERT INTO menu_items (restaurant_id, category_id, name, price, original_price, image_url)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+      `INSERT INTO menu_items (restaurant_id, category_id, name, price, original_price, discount_percent, image_url)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
       [
         Number(restaurantId),
         finalCategoryId,
         name.trim(),
-        Number(price),
-        originalPrice ? Number(originalPrice) : null,
+        finalPrice,
+        finalOriginalPrice,
+        finalDiscountPercent,
         (imageUrl || "").trim() || "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=600",
       ]
     );
@@ -610,7 +642,7 @@ app.delete("/api/restaurants/:id", async (req, res) => {
 // Cart
 app.get("/api/cart/:userId", async (req, res) => {
   const { rows } = await pool.query(
-    `SELECT c.menu_item_id, c.quantity, m.name, m.price, m.image_url
+    `SELECT c.menu_item_id, c.quantity, m.name, m.price, m.original_price, m.discount_percent, m.image_url
      FROM cart_items c JOIN menu_items m ON m.id = c.menu_item_id
      WHERE c.user_id = $1 ORDER BY c.id`,
     [req.params.userId]
