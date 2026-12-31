@@ -92,51 +92,88 @@
       width: 100%; padding: 11px 14px; border-radius: 14px; border: none;
       outline: none; font-size: 14px; font-weight: 500; background: #fff; color: var(--text);
     }
-    /* ឈុត BEER ជួរដេក (ទំហំ/margin ចាស់ដដែលរបស់ Banner) */
-    .beer-section {
-      margin: 14px;
-      padding: 16px;
-      border-radius: 18px;
+    .banner {
+      margin: 10px 14px 12px;
+      border-radius: 16px;
+      overflow: hidden;
       background: var(--card);
       box-shadow: 0 4px 14px rgba(2, 132, 199, 0.12);
     }
-    .beer-head {
+    .banner img {
+      width: 100%;
+      height: 112px;
+      object-fit: cover;
+      display: block;
+    }
+    /* Category "ឈុត BEER" ក្នុងហាង "food Bluer" (រក្សាទំហំកម្ពស់ដូច banner ហើយរត់ជួរដេក) */
+    .beer-banner-wrap {
+      margin: 10px 14px 12px;
+    }
+    .beer-banner-head {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 10px;
+      margin: 0 0 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--blue-dark);
     }
-    .beer-row {
+    .beer-strip {
       display: flex;
+      flex-direction: row;
       gap: 10px;
       overflow-x: auto;
       scroll-snap-type: x mandatory;
-      padding-bottom: 4px;
       -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      padding-bottom: 2px;
+    }
+    .beer-strip::-webkit-scrollbar {
+      display: none;
     }
     .beer-card {
-      flex: 0 0 164px;
-      scroll-snap-align: start;
-      background: #f8fafc;
-      border: 1px solid #e0f2fe;
-      border-radius: 14px;
-      padding: 8px;
       position: relative;
+      flex: 0 0 240px;
+      width: 240px;
+      height: 112px;
+      border-radius: 16px;
+      overflow: hidden;
+      background: var(--card);
+      box-shadow: 0 4px 14px rgba(2, 132, 199, 0.12);
+      scroll-snap-align: start;
       cursor: pointer;
     }
     .beer-card img {
       width: 100%;
-      height: 92px;
+      height: 112px;
       object-fit: cover;
-      border-radius: 10px;
       display: block;
     }
-    .beer-card .add-btn {
-      right: 12px;
-      top: 80px;
-      width: 30px;
-      height: 30px;
-      font-size: 18px;
+    .beer-card-overlay {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.08) 25%, rgba(15, 23, 42, 0.78) 100%);
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      padding: 10px 12px;
+      color: #ffffff;
+    }
+    .beer-card-title {
+      font-size: 13px;
+      font-weight: 800;
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .beer-card-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 700;
+      margin-top: 2px;
     }
     .section-title {
       margin: 16px 14px 10px; font-size: 17px; font-weight: 700;
@@ -421,24 +458,33 @@
     </div>
   </div>
 
-  <!-- TAB: HOME -->
+  <!-- TAB: HOME (ប្ដូរ Banner ទៅជា Category "ឈុត BEER" ក្នុងហាង "food Bluer" រត់ជួរដេក) -->
   <div id="tab-home">
-    <div id="beerCategorySection" class="beer-section hidden">
-      <div class="beer-head">
-        <div>
-          <strong style="color:var(--blue-dark); font-size:15px;">🍺 ឈុត BEER</strong>
-          <div style="font-size:11px; color:#64748b;">ហាង food Bluer</div>
-        </div>
-        <button type="button" class="back-btn" onclick="openFoodBluerStore()">មើលហាង</button>
+    <div class="beer-banner-wrap">
+      <div class="beer-banner-head">
+        <span>🍺 Category: ឈុត BEER</span>
+        <span class="badge">food Bluer</span>
       </div>
-      <div id="beerRow" class="beer-row"></div>
+      <div id="beerCategoryStrip" class="beer-strip">
+        <div class="beer-card" onclick="openBeerCategoryItem(null)">
+          <img
+            src="/images/banner.jpg"
+            alt="ឈុត BEER - food Bluer"
+            onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=1200&auto=format&fit=crop&q=80';"
+          />
+          <div class="beer-card-overlay">
+            <div class="beer-card-title">ឈុត BEER • food Bluer</div>
+            <div class="beer-card-meta"><span>រង់ចាំផ្ទុកមុខម្ហូប</span><span>→</span></div>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="section-title">ហាងអាហារណែនាំ</div>
     <div id="restList"></div>
   </div>
 
-  <!-- VIEW: RECOMMENDED RESTAURANT MENU -->
+  <!-- VIEW: RECOMMENDED RESTAURANT MENU (ទំព័ររូបមុខម្ហូបរបស់ហាងអាហារណែនាំ) -->
   <div id="tab-restaurant-menu" class="hidden">
     <div class="back-bar">
       <button class="back-btn" onclick="backToRecommendedRestaurants()">← ត្រឡប់ទៅ Food</button>
@@ -478,6 +524,9 @@
     const USER_ID = 1;
     const PROFILE_STORAGE_KEY = "bluebite_customer_profile_v1";
     const MY_ORDER_IDS_KEY = "bluebite_my_order_ids_v1";
+    const LIKED_REST_KEY = "bluebite_liked_restaurants_v1";
+    const TARGET_SHOP_NAME = "food bluer";
+    const TARGET_CATEGORY_KEYWORDS = ["ឈុត beer", "beer set", "beer", "ស្រាបៀរ"];
     let activeUserId = USER_ID;
     let customerProfile = {
       name: "",
@@ -493,20 +542,51 @@
     let selectedRestaurantId = null;
     let currentSearchQuery = "";
 
+    function loadLikedRestaurants() {
+      try {
+        const raw = localStorage.getItem(LIKED_REST_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return new Set(Array.isArray(arr) ? arr.map(String) : []);
+      } catch (_) {
+        return new Set();
+      }
+    }
+
+    function saveLikedRestaurants(set) {
+      try {
+        localStorage.setItem(LIKED_REST_KEY, JSON.stringify(Array.from(set)));
+      } catch (_) {}
+    }
+
+    // គណនាផ្កាយតាមចំនួនអ្នកពេញចិត្ត (Bayesian/weighted blend ជាមួយ baseline 4.8 ប្រសិនបើមិនទាន់មាន votes)
     function getRestaurantRatingInfo(r) {
-      const baseVotes = Math.max(
-        0,
-        (Number(r.likes_count) || 0) +
-          (Number(r.ratings_count) || 0) +
-          (Number(r.reviews_count) || 0)
-      );
+      const likedSet = loadLikedRestaurants();
+      const idStr = String(r.id);
+      const isLiked = likedSet.has(idStr);
+
+      const baseVotes = Math.max(0, Number(r.likes_count ?? r.ratings_count ?? r.reviews_count ?? 0) || 0);
+      const localDelta = isLiked ? 1 : 0;
+      const totalVotes = baseVotes + localDelta;
+
       const serverRating = Number(r.rating);
       const hasServerRating = Number.isFinite(serverRating) && serverRating > 0;
-      const isLiked = Boolean(r.liked_by_me);
+
+      if (totalVotes > 0) {
+        // ប្រើពិន្ទុពី server ជាមូលដ្ឋាន ហើយបន្ថែម/កែតាមចំនួនអ្នកពេញចិត្ត
+        const seedRating = hasServerRating ? serverRating : 4.8;
+        const priorWeight = 5;
+        const likeScore = 5.0;
+        const computed = ((seedRating * priorWeight) + (likeScore * localDelta)) / (priorWeight + localDelta);
+        return {
+          score: Math.min(5, Math.max(1, computed)).toFixed(1),
+          votes: totalVotes,
+          isLiked
+        };
+      }
 
       return {
         score: hasServerRating ? serverRating.toFixed(1) : "4.8",
-        votes: baseVotes,
+        votes: 0,
         isLiked
       };
     }
@@ -514,24 +594,23 @@
     async function toggleRestaurantLike(event, restaurantId) {
       event.stopPropagation();
       const idStr = String(restaurantId);
+      const likedSet = loadLikedRestaurants();
+      const nowLiked = !likedSet.has(idStr);
+      if (nowLiked) likedSet.add(idStr);
+      else likedSet.delete(idStr);
+      saveLikedRestaurants(likedSet);
+
+      renderRestaurants();
+      if (selectedRestaurantId !== null && String(selectedRestaurantId) === idStr) {
+        openRestaurantMenu(restaurantId);
+      }
+
       try {
-        const res = await fetch("/api/restaurants/" + encodeURIComponent(idStr) + "/like", {
+        await fetch("/api/restaurants/" + encodeURIComponent(idStr) + "/like", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ userId: activeUserId })
+          body: JSON.stringify({ userId: activeUserId, liked: nowLiked })
         });
-        if (!res.ok) return;
-        const data = await res.json();
-        const updated = data?.restaurant;
-        if (updated) {
-          cachedRestaurants = cachedRestaurants.map(r =>
-            String(r.id) === idStr ? { ...r, ...updated } : r
-          );
-          renderRestaurants();
-          if (selectedRestaurantId !== null && String(selectedRestaurantId) === idStr) {
-            openRestaurantMenu(restaurantId);
-          }
-        }
       } catch (_) {}
     }
 
@@ -721,7 +800,6 @@
 
       updateCustomerSummaryUI();
       document.getElementById("signupModal").classList.add("hidden");
-      loadHome(currentSearchQuery);
       loadCart();
       loadOrders();
     }
@@ -863,57 +941,111 @@
     }
 
     function findFoodBluerRestaurant() {
-      return cachedRestaurants.find(r =>
-        String(r.name || "").toLowerCase().includes("food bluer")
-      ) || null;
+      if (!cachedRestaurants.length) return null;
+      const exactOrIncludes = cachedRestaurants.find(r =>
+        String(r.name || "").toLowerCase().includes(TARGET_SHOP_NAME)
+      );
+      return exactOrIncludes || cachedRestaurants[0];
     }
 
-    function openFoodBluerStore() {
-      const rest = findFoodBluerRestaurant();
-      if (rest) openRestaurantMenu(rest.id);
+    function isBeerCategoryItem(item) {
+      const haystack = [
+        item.category,
+        item.category_name,
+        item.categoryName,
+        item.tag,
+        item.promo_tag,
+        item.name
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return TARGET_CATEGORY_KEYWORDS.some(kw => haystack.includes(kw));
     }
 
-    function renderBeerCategoryRow() {
-      const section = document.getElementById("beerCategorySection");
-      const row = document.getElementById("beerRow");
-      if (!section || !row) return;
+    function renderBeerCategoryStrip() {
+      const stripEl = document.getElementById("beerCategoryStrip");
+      if (!stripEl) return;
 
-      const rest = findFoodBluerRestaurant();
-      if (!rest) {
-        section.classList.add("hidden");
+      const foodBluer = findFoodBluerRestaurant();
+      const targetRestId = foodBluer ? String(foodBluer.id) : null;
+
+      const shopMenu = targetRestId
+        ? cachedMenu.filter(m => {
+            const mRestId = getMenuRestaurantId(m);
+            return mRestId === null || mRestId === targetRestId;
+          })
+        : cachedMenu;
+
+      let beerItems = shopMenu.filter(isBeerCategoryItem);
+      if (!beerItems.length && foodBluer) {
+        beerItems = [
+          {
+            id: null,
+            restaurant_id: foodBluer.id,
+            name: `ឈុត BEER • ${foodBluer.name}`,
+            price: null,
+            image_url: foodBluer.image_url || "/images/banner.jpg"
+          }
+        ];
+      }
+
+      if (!beerItems.length) {
+        stripEl.innerHTML = `
+          <div class="beer-card" onclick="openBeerCategoryItem(null)">
+            <img
+              src="/images/banner.jpg"
+              alt="ឈុត BEER"
+              onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=1200&auto=format&fit=crop&q=80';"
+            />
+            <div class="beer-card-overlay">
+              <div class="beer-card-title">ឈុត BEER • food Bluer</div>
+              <div class="beer-card-meta"><span>មើលហាង</span><span>→</span></div>
+            </div>
+          </div>
+        `;
         return;
       }
 
-      const restId = String(rest.id);
-      const restMenus = cachedMenu.filter(m => getMenuRestaurantId(m) === restId);
-      const beerMenus = restMenus.filter(m => {
-        const text = `${m.name || ""} ${m.category_name || ""} ${m.category || ""}`.toLowerCase();
-        return text.includes("ឈុត beer") || text.includes("beer");
-      });
+      stripEl.innerHTML = beerItems.map(item => {
+        const imgSrc = item.image_url || (foodBluer && foodBluer.image_url) || "/images/banner.jpg";
+        const priceLabel = item.price !== null && item.price !== undefined && Number.isFinite(Number(item.price))
+          ? `$${Number(item.price).toFixed(2)}`
+          : (foodBluer ? foodBluer.name : "food Bluer");
+        const encodedId = item.id !== null && item.id !== undefined ? String(item.id) : "";
+        return `
+          <div class="beer-card" onclick="openBeerCategoryItem('${encodedId}')">
+            <img
+              src="${imgSrc}"
+              alt="${item.name || "ឈុត BEER"}"
+              onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=1200&auto=format&fit=crop&q=80';"
+            />
+            <div class="beer-card-overlay">
+              <div class="beer-card-title">${item.name || "ឈុត BEER"}</div>
+              <div class="beer-card-meta">
+                <span class="num">${priceLabel}</span>
+                <span>+ កន្ត្រក</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
 
-      const items = beerMenus.length ? beerMenus : restMenus;
-      if (!items.length) {
-        section.classList.add("hidden");
-        return;
+    function openBeerCategoryItem(menuItemId) {
+      const foodBluer = findFoodBluerRestaurant();
+      if (menuItemId) {
+        const found = cachedMenu.find(m => String(m.id) === String(menuItemId));
+        if (found) {
+          addCart(found.id, 1);
+          const restId = getMenuRestaurantId(found) || (foodBluer && foodBluer.id);
+          if (restId) openRestaurantMenu(restId);
+          return;
+        }
       }
-
-      section.classList.remove("hidden");
-      row.innerHTML = items.map(m => `
-        <div class="beer-card" onclick="openRestaurantMenu(${rest.id})">
-          <img
-            src="${m.image_url}"
-            alt="${m.name}"
-            onerror="this.onerror=null;this.src='/images/banner.jpg';"
-          />
-          <button
-            type="button"
-            class="add-btn"
-            onclick="event.stopPropagation(); addCart(${m.id});"
-          ><span>+</span></button>
-          <div style="font-weight:700; font-size:12px; margin-top:7px; line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${m.name}</div>
-          <div class="num" style="color:#0284c7; font-weight:800; font-size:13px;">$${Number(m.price).toFixed(2)}</div>
-        </div>
-      `).join("");
+      if (foodBluer) {
+        openRestaurantMenu(foodBluer.id);
+      }
     }
 
     function openRestaurantMenu(restaurantId) {
@@ -1007,15 +1139,13 @@
     }
 
     async function loadHome(q = "") {
-      const res = await fetch(
-        "/api/home?q=" + encodeURIComponent(q) + "&userId=" + encodeURIComponent(activeUserId)
-      );
+      const res = await fetch("/api/home?q=" + encodeURIComponent(q));
       const data = await res.json();
 
       cachedRestaurants = data.restaurants || [];
       cachedMenu = data.menu || [];
 
-      renderBeerCategoryRow();
+      renderBeerCategoryStrip();
       renderRestaurants();
 
       if (selectedRestaurantId !== null && !document.getElementById("tab-restaurant-menu").classList.contains("hidden")) {
