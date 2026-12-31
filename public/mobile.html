@@ -201,6 +201,34 @@
       color: #ffffff;
       border-color: #0284c7;
     }
+    /* Discount & Strike-through Price */
+    .price-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 3px;
+    }
+    .orig-strike {
+      color: #64748b;
+      font-size: 12px;
+      font-weight: 600;
+      text-decoration: line-through;
+    }
+    .sale-price {
+      color: #0284c7;
+      font-weight: 800;
+      font-size: 14px;
+    }
+    .disc-pill {
+      background: #fee2e2;
+      color: #dc2626;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 800;
+      line-height: 1.4;
+    }
     /* របារនាទី / ETA Progress Bar */
     .eta-wrap { margin-top: 8px; }
     .eta-meta {
@@ -493,6 +521,33 @@
     let pendingCartIds = new Set();
     let selectedRestaurantId = null;
     let currentSearchQuery = "";
+
+    function getDiscountMeta(item) {
+      const sale = Number(item?.price);
+      const orig = Number(item?.original_price);
+      const pctRaw = Number(item?.discount_percent);
+      const hasOrigDiscount = Number.isFinite(orig) && Number.isFinite(sale) && orig > sale && sale > 0;
+      const pct = Number.isFinite(pctRaw) && pctRaw > 0
+        ? Math.round(pctRaw)
+        : (hasOrigDiscount ? Math.round(((orig - sale) / orig) * 100) : 0);
+
+      return {
+        sale: Number.isFinite(sale) ? sale : 0,
+        orig: hasOrigDiscount ? orig : null,
+        pct
+      };
+    }
+
+    function renderMenuPriceHtml(item, saleFontSize = 14) {
+      const { sale, orig, pct } = getDiscountMeta(item);
+      return `
+        <div class="price-row num">
+          ${orig !== null ? `<span class="orig-strike">$${orig.toFixed(2)}</span>` : ""}
+          <span class="sale-price" style="font-size:${saleFontSize}px;">$${sale.toFixed(2)}</span>
+          ${pct > 0 ? `<span class="disc-pill">${pct}% OFF</span>` : ""}
+        </div>
+      `;
+    }
 
     function getRestaurantRatingInfo(r) {
       const baseVotes = Math.max(
@@ -901,7 +956,7 @@
               <div style="font-weight:700; font-size:14px; line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${m.name}</div>
               <span class="badge" style="flex-shrink:0;">🏪 ${storeName}</span>
             </div>
-            <div class="num" style="color:#0284c7; font-weight:800; font-size:15px; margin-top:2px;">$${Number(m.price).toFixed(2)}</div>
+            ${renderMenuPriceHtml(m, 15)}
           </div>
         `;
       }).join("");
@@ -949,7 +1004,7 @@
             <img src="${m.image_url}" alt="${m.name}" />
             <button class="add-btn" onclick="addCart(${m.id})"><span>+</span></button>
             <div style="font-weight:700; font-size:13px; margin-top:8px; line-height:1.4;">${m.name}</div>
-            <div class="num" style="color:#0284c7; font-weight:800; font-size:14px;">$${Number(m.price).toFixed(2)}</div>
+            ${renderMenuPriceHtml(m, 14)}
           </div>
         `).join("")
         : `<p style="color:#64748b; padding:0 14px; grid-column:1 / -1;">${
@@ -1023,11 +1078,15 @@
       document.getElementById("cartItems").innerHTML = items.length
         ? items.map(i => {
           const isBusy = pendingCartIds.has(String(i.menu_item_id));
+          const { orig, pct } = getDiscountMeta(i);
           return `
             <div class="card" style="margin:0 0 10px; padding:12px; display:flex; justify-content:space-between; align-items:center; gap:12px;">
               <div>
                 <div style="font-weight:700;">${i.name}</div>
-                <div class="num" style="color:#0284c7; font-size:13px;">$${Number(i.price).toFixed(2)} x ${i.quantity}</div>
+                <div class="num" style="color:#0284c7; font-size:13px;">
+                  ${orig !== null ? `<del style="color:#64748b;">$${orig.toFixed(2)}</del> ` : ""}$${Number(i.price).toFixed(2)} x ${i.quantity}
+                  ${pct > 0 ? ` <span class="disc-pill">${pct}% OFF</span>` : ""}
+                </div>
               </div>
               <div class="qty-controls">
                 <button class="qty-btn" ${isBusy ? "disabled" : ""} onclick="addCart(${i.menu_item_id}, -1)" aria-label="បន្ថយចំនួន"><span>−</span></button>
@@ -1056,6 +1115,8 @@
             menu_item_id: menuItem.id,
             name: menuItem.name,
             price: menuItem.price,
+            original_price: menuItem.original_price,
+            discount_percent: menuItem.discount_percent,
             quantity: delta
           });
         }
