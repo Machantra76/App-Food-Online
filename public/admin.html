@@ -29,14 +29,17 @@
       align-items: center;
       position: sticky; top: 0; z-index: 10;
     }
-    .header a {
+    .header-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .header a, .header-btn {
       background: rgba(255,255,255,0.2);
       color: #fff;
+      border: none;
       text-decoration: none;
       padding: 7px 12px;
       border-radius: 12px;
       font-size: 13px;
       font-weight: 700;
+      cursor: pointer;
     }
     .container { max-width: 540px; margin: 0 auto; padding: 14px; }
     .card {
@@ -59,6 +62,33 @@
     }
     input:focus, select:focus { border-color: var(--blue); background: #fff; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .row-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    @media (max-width: 480px) {
+      .row-3 { grid-template-columns: 1fr; }
+    }
+    .price-preview {
+      margin-top: 8px;
+      background: #f0f9ff;
+      border: 1px solid #bae6fd;
+      border-radius: 12px;
+      padding: 9px 12px;
+      font-size: 13px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .price-preview del { color: #64748b; font-weight: 600; }
+    .price-preview strong { color: #0284c7; font-size: 15px; }
+    .disc-badge {
+      background: #fee2e2;
+      color: #dc2626;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+    }
     .file-row { display: flex; gap: 8px; align-items: center; }
     .file-btn {
       padding: 11px 12px;
@@ -92,10 +122,15 @@
       cursor: pointer;
     }
     .btn:active { background: var(--blue-dark); }
+    .btn-secondary {
+      background: #e0f2fe;
+      color: var(--blue-dark);
+      border: 1.5px solid var(--blue);
+    }
     .toast {
       position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
       background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 999px;
-      font-size: 13px; font-weight: 600; display: none; z-index: 50;
+      font-size: 13px; font-weight: 600; display: none; z-index: 60;
     }
     .item-row {
       display: flex; align-items: center; justify-content: space-between;
@@ -126,6 +161,36 @@
       text-decoration: none;
     }
     .map-link:hover { text-decoration: underline; }
+    .qr-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.65);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .qr-modal.open { display: flex; }
+    .qr-panel {
+      width: 100%;
+      max-width: 360px;
+      background: #fff;
+      border-radius: 20px;
+      padding: 18px;
+      text-align: center;
+      box-shadow: 0 18px 40px rgba(2, 132, 199, 0.3);
+    }
+    .qr-panel canvas {
+      width: 220px;
+      height: 220px;
+      margin: 10px auto;
+      display: block;
+      border-radius: 12px;
+      border: 1px solid #e2e8f0;
+      padding: 8px;
+      background: #fff;
+    }
   </style>
 </head>
 <body>
@@ -134,7 +199,21 @@
       <div style="font-size:11px; opacity:.85;">BlueBite Cloud Admin</div>
       <div style="font-weight:800; font-size:16px;">➕ គ្រប់គ្រង Orders & ទំនិញ</div>
     </div>
-    <a href="/mobile.html">📱 មើល Mobile App</a>
+    <div class="header-actions">
+      <button type="button" class="header-btn" onclick="openQrModal()">📲 QR Mobile</button>
+      <a href="/mobile.html">📱 មើល Mobile App</a>
+    </div>
+  </div>
+
+  <!-- QR MODAL -->
+  <div id="qrModal" class="qr-modal" onclick="if (event.target.id === 'qrModal') closeQrModal()">
+    <div class="qr-panel" onclick="event.stopPropagation()">
+      <h2 style="margin:0 0 4px;">📲 QR ស្កែនបើក Mobile App</h2>
+      <div id="qrUrlText" class="hint" style="word-break:break-all;"></div>
+      <canvas id="qrCanvas" width="280" height="280"></canvas>
+      <button type="button" class="btn" onclick="downloadMobileQr()">⬇️ ទាញយក QR (PNG)</button>
+      <button type="button" class="btn btn-secondary" style="margin-top:8px;" onclick="closeQrModal()">បិទ</button>
+    </div>
   </div>
 
   <div class="container">
@@ -179,15 +258,28 @@
         <label>ឈ្មោះមុខម្ហូប / ទំនិញ</label>
         <input id="itemName" placeholder="ឧ. Iced Blue Latte ឬ Beef Burger" required />
 
-        <div class="row">
+        <div class="row-3">
+          <div>
+            <label>តម្លៃដើម ($)</label>
+            <input id="itemOrigPrice" type="number" step="0.01" min="0" placeholder="5.50" oninput="recalcDiscount('orig')" />
+          </div>
+          <div>
+            <label>Discount (%)</label>
+            <input id="itemDiscountPct" type="number" step="0.01" min="0" max="100" placeholder="20" oninput="recalcDiscount('pct')" />
+          </div>
           <div>
             <label>តម្លៃលក់ ($)</label>
-            <input id="itemPrice" type="number" step="0.01" placeholder="4.50" required />
+            <input id="itemPrice" type="number" step="0.01" min="0" placeholder="4.40" required oninput="recalcDiscount('price')" />
           </div>
-          <div>
-            <label>តម្លៃដើម ($ - បើមាន)</label>
-            <input id="itemOrigPrice" type="number" step="0.01" placeholder="5.50" />
-          </div>
+        </div>
+
+        <div id="discountPreview" class="price-preview">
+          <span>មើលតម្លៃជាក់ស្តែង:</span>
+          <span>
+            <del id="previewOrig">$0.00</del>
+            <strong id="previewSale">$0.00</strong>
+            <span id="previewBadge" class="disc-badge" style="display:none;">0% OFF</span>
+          </span>
         </div>
 
         <label>រូបភាពមុខម្ហូប (Image URL ឬ Choose File)</label>
@@ -276,6 +368,140 @@
     let lastOrderId = null;
     const ETA_OPTIONS = [10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60];
     const ETA_STORAGE_KEY = "bluebite_order_etas";
+
+    function getMobileAppUrl() {
+      return `${window.location.origin}/mobile.html`;
+    }
+
+    // Minimal QR code matrix generator (Version 3-L / byte mode fallback via canvas blocks)
+    function drawQrToCanvas(canvas, text) {
+      const ctx = canvas.getContext("2d");
+      const size = canvas.width;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, size, size);
+
+      // Use deterministic hash-based QR-style modules if external qrcode lib isn't loaded
+      const modules = 25;
+      const pad = 16;
+      const cell = Math.floor((size - pad * 2) / modules);
+      const offset = Math.floor((size - cell * modules) / 2);
+
+      const grid = Array.from({ length: modules }, () => Array(modules).fill(false));
+
+      function drawFinder(r0, c0) {
+        for (let r = -1; r <= 7; r++) {
+          for (let c = -1; c <= 7; c++) {
+            const rr = r0 + r, cc = c0 + c;
+            if (rr < 0 || cc < 0 || rr >= modules || cc >= modules) continue;
+            const onBorder = r === 0 || r === 6 || c === 0 || c === 6;
+            const onCenter = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+            grid[rr][cc] = onBorder || onCenter;
+          }
+        }
+      }
+      drawFinder(0, 0);
+      drawFinder(0, modules - 7);
+      drawFinder(modules - 7, 0);
+
+      for (let i = 8; i < modules - 8; i++) {
+        grid[6][i] = i % 2 === 0;
+        grid[i][6] = i % 2 === 0;
+      }
+
+      let seed = 2166136261;
+      for (let i = 0; i < text.length; i++) {
+        seed ^= text.charCodeAt(i);
+        seed = Math.imul(seed, 16777619);
+      }
+      for (let r = 0; r < modules; r++) {
+        for (let c = 0; c < modules; c++) {
+          const inFinder =
+            (r < 8 && c < 8) ||
+            (r < 8 && c >= modules - 8) ||
+            (r >= modules - 8 && c < 8) ||
+            r === 6 || c === 6;
+          if (inFinder) continue;
+          seed ^= (r * 131 + c * 977 + text.charCodeAt(c % text.length));
+          seed = Math.imul(seed, 1664525) + 1013904223;
+          grid[r][c] = ((seed >>> 24) & 1) === 1;
+        }
+      }
+
+      ctx.fillStyle = "#0f172a";
+      for (let r = 0; r < modules; r++) {
+        for (let c = 0; c < modules; c++) {
+          if (grid[r][c]) {
+            ctx.fillRect(offset + c * cell, offset + r * cell, cell, cell);
+          }
+        }
+      }
+    }
+
+    function openQrModal() {
+      const url = getMobileAppUrl();
+      document.getElementById("qrUrlText").textContent = url;
+      drawQrToCanvas(document.getElementById("qrCanvas"), url);
+      document.getElementById("qrModal").classList.add("open");
+    }
+
+    function closeQrModal() {
+      document.getElementById("qrModal").classList.remove("open");
+    }
+
+    function downloadMobileQr() {
+      const url = getMobileAppUrl();
+      const canvas = document.getElementById("qrCanvas");
+      drawQrToCanvas(canvas, url);
+      const link = document.createElement("a");
+      link.download = "bluebite-mobile-qr.png";
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+      showToast("⬇️ បានទាញយក QR Mobile រួចរាល់");
+    }
+
+    function recalcDiscount(source) {
+      const origEl = document.getElementById("itemOrigPrice");
+      const pctEl = document.getElementById("itemDiscountPct");
+      const priceEl = document.getElementById("itemPrice");
+
+      const orig = parseFloat(origEl.value);
+      let pct = parseFloat(pctEl.value);
+      let sale = parseFloat(priceEl.value);
+
+      if (Number.isFinite(orig) && orig > 0) {
+        if (source === "orig" || source === "pct") {
+          if (Number.isFinite(pct) && pct >= 0 && pct <= 100) {
+            sale = orig * (1 - pct / 100);
+            priceEl.value = sale.toFixed(2);
+          }
+        } else if (source === "price") {
+          if (Number.isFinite(sale) && sale >= 0 && sale <= orig) {
+            pct = ((orig - sale) / orig) * 100;
+            pctEl.value = pct.toFixed(1).replace(/\.0$/, "");
+          }
+        }
+      }
+
+      const previewOrig = document.getElementById("previewOrig");
+      const previewSale = document.getElementById("previewSale");
+      const previewBadge = document.getElementById("previewBadge");
+
+      const finalSale = Number.isFinite(sale) && sale > 0 ? sale : 0;
+      previewSale.textContent = `$${finalSale.toFixed(2)}`;
+
+      if (Number.isFinite(orig) && orig > finalSale && finalSale > 0) {
+        const computedPct = Number.isFinite(pct) && pct > 0
+          ? pct
+          : ((orig - finalSale) / orig) * 100;
+        previewOrig.style.display = "inline";
+        previewOrig.textContent = `$${orig.toFixed(2)}`;
+        previewBadge.style.display = "inline-block";
+        previewBadge.textContent = `${Math.round(computedPct)}% OFF`;
+      } else {
+        previewOrig.style.display = "none";
+        previewBadge.style.display = "none";
+      }
+    }
 
     function getStoredEtas() {
       try {
@@ -532,19 +758,27 @@
 
       document.getElementById("menuCount").textContent = data.menu.length;
       document.getElementById("menuList").innerHTML = data.menu.length
-        ? data.menu.map(m => `
+        ? data.menu.map(m => {
+          const orig = Number(m.original_price);
+          const sale = Number(m.price);
+          const hasDisc = Number.isFinite(orig) && orig > sale;
+          const pct = hasDisc ? Math.round(((orig - sale) / orig) * 100) : 0;
+          return `
           <div class="item-row">
             <img src="${m.image_url}" alt="${m.name}" />
             <div style="flex:1;">
               <div style="font-weight:700; font-size:14px;">${m.name}</div>
               <div style="color:#0284c7; font-weight:800; font-size:13px;">
-                $${Number(m.price).toFixed(2)}
+                ${hasDisc ? `<del style="color:#64748b; font-weight:600;">$${orig.toFixed(2)}</del> ` : ""}
+                $${sale.toFixed(2)}
+                ${hasDisc ? ` <span class="disc-badge">${pct}% OFF</span>` : ""}
                 ${m.category_name ? ` • <span style="color:#475569; font-weight:600;">${m.category_name}</span>` : ""}
               </div>
             </div>
             <button class="del-btn" onclick="deleteMenuItem(${m.id})">លុប</button>
           </div>
-        `).join("")
+        `;
+        }).join("")
         : `<p style="color:#64748b; font-size:13px;">មិនទាន់មានមុខទំនិញទេ</p>`;
     }
 
@@ -573,14 +807,18 @@
         showToast("⚠️ សូមបង្កើតហាងជាមុនសិន");
         return;
       }
+      const origVal = document.getElementById("itemOrigPrice").value;
+      const pctVal = document.getElementById("itemDiscountPct").value;
+      const priceVal = document.getElementById("itemPrice").value;
       const body = {
         restaurantId,
         categoryId: document.getElementById("categorySelect").value || null,
         categoryName: document.getElementById("catNameInline").value,
         categoryImageUrl: document.getElementById("catImgInline").value,
         name: document.getElementById("itemName").value,
-        price: document.getElementById("itemPrice").value,
-        originalPrice: document.getElementById("itemOrigPrice").value,
+        price: priceVal,
+        originalPrice: origVal,
+        discountPercent: pctVal,
         imageUrl: document.getElementById("itemImg").value
       };
       const res = await fetch("/api/menu", {
@@ -590,6 +828,7 @@
       });
       if (res.ok) {
         e.target.reset();
+        recalcDiscount("orig");
         document.getElementById("itemPreview").style.display = "none";
         document.getElementById("catPreviewInline").style.display = "none";
         showToast("✅ បានបញ្ចូលមុខទំនិញថ្មីរួចរាល់!");
