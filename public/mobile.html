@@ -35,7 +35,7 @@
       margin: 0;
       background: var(--bg);
       color: var(--text);
-      padding-bottom: 86px;
+      padding-bottom: 98px;
       line-height: 1.55;
       font-size: 14px;
     }
@@ -93,9 +93,17 @@
       outline: none; font-size: 14px; font-weight: 500; background: #fff; color: var(--text);
     }
     .banner {
-      margin: 14px; padding: 16px; border-radius: 18px;
-      background: linear-gradient(120deg, #0ea5e9, #2563eb);
-      color: #fff; display: flex; justify-content: space-between; align-items: center;
+      margin: 14px;
+      border-radius: 18px;
+      overflow: hidden;
+      background: var(--card);
+      box-shadow: 0 4px 14px rgba(2, 132, 199, 0.12);
+    }
+    .banner img {
+      width: 100%;
+      height: 148px;
+      object-fit: cover;
+      display: block;
     }
     .cats {
       display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 0 14px;
@@ -106,6 +114,15 @@
       box-shadow: 0 2px 8px rgba(2, 132, 199, 0.08);
       display: flex; flex-direction: column; align-items: center; gap: 5px;
       line-height: 1.35;
+      border: 2px solid transparent;
+      transition: transform 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+    }
+    .cat:active { transform: scale(0.97); }
+    .cat.active {
+      border-color: var(--blue);
+      background: var(--blue-soft);
+      color: var(--blue-dark);
+      font-weight: 700;
     }
     .cat img { width: 38px; height: 38px; border-radius: 10px; object-fit: cover; }
     .section-title {
@@ -247,27 +264,41 @@
       background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 10px;
     }
     .nav {
-      position: fixed; bottom: 0; left: 0; right: 0; background: #fff;
-      display: flex; justify-content: space-around; padding: 10px 0;
-      border-top: 1px solid #dbeafe; z-index: 20;
+      position: fixed;
+      bottom: 10px;
+      left: 12px;
+      right: 12px;
+      background: #fff;
+      display: flex;
+      justify-content: space-around;
+      padding: 9px 6px;
+      border-radius: 18px;
+      border: 1px solid #dbeafe;
+      box-shadow: 0 8px 24px rgba(2, 132, 199, 0.16);
+      z-index: 20;
     }
     .nav button {
       background: none; border: none; color: var(--muted); font-weight: 600;
-      font-size: 12px; cursor: pointer;
+      font-size: 11px; cursor: pointer;
       display: inline-flex; align-items: center; gap: 4px;
+      padding: 4px 6px; border-radius: 12px;
     }
-    .nav button.active { color: var(--blue); font-weight: 700; }
+    .nav button.active {
+      color: var(--blue);
+      background: var(--blue-soft);
+      font-weight: 700;
+    }
     .cart-count-pill {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-width: 22px;
-      height: 22px;
-      padding: 0 6px;
+      min-width: 20px;
+      height: 20px;
+      padding: 0 5px;
       border-radius: 999px;
       background: var(--blue);
       color: #ffffff;
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 800;
       line-height: 1;
       box-shadow: 0 2px 6px rgba(2, 132, 199, 0.32);
@@ -339,11 +370,11 @@
   <!-- TAB: HOME (បង្ហាញតែរូបហាងអាហារណែនាំ) -->
   <div id="tab-home">
     <div class="banner">
-      <div>
-        <div style="font-weight:800; font-size:16px; line-height:1.4;">បញ្ចុះតម្លៃ 20% ថ្ងៃនេះ!</div>
-        <div style="font-size:12px; opacity:.92;">Cloud DB Sync • Profile LocalStorage</div>
-      </div>
-      <div style="font-size:28px;">🍔</div>
+      <img
+        src="/banner.jpg"
+        alt="BlueBite Banner"
+        onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=1200&auto=format&fit=crop&q=80';"
+      />
     </div>
 
     <div id="catList" class="cats"></div>
@@ -365,7 +396,7 @@
 
   <!-- TAB: CART -->
   <div id="tab-cart" class="hidden" style="padding:14px;">
-    <div class="section-title" style="margin:0 0 12px;">កន្ត្រកទំនិញ (Neon Cloud DB)</div>
+    <div class="section-title" style="margin:0 0 12px;">In Cart</div>
     <div id="cartItems"></div>
     <div id="customerSummaryCard" class="card hidden" style="margin:0 0 10px; padding:12px; font-size:12px; color:#334155;">
       <div style="font-weight:700; color:var(--blue-dark); margin-bottom:4px;">ព័ត៌មានភ្ញៀវ (ពី Sign Up)</div>
@@ -383,6 +414,7 @@
 
   <div class="nav">
     <button id="nav-home" class="active" onclick="switchTab('home')">🏠 Food</button>
+    <button id="nav-search" onclick="focusSearchTab()">🔍 Search</button>
     <button id="nav-cart" onclick="switchTab('cart')">🛒 Cart <span id="cartBadge" class="cart-count-pill num">0</span></button>
     <button id="nav-orders" onclick="switchTab('orders')">📦 Orders</button>
   </div>
@@ -399,11 +431,14 @@
       gps: null
     };
     let ordersPollTimer = null;
+    let cachedCategories = [];
     let cachedRestaurants = [];
     let cachedMenu = [];
     let cachedCartItems = [];
     let pendingCartIds = new Set();
     let selectedRestaurantId = null;
+    let activeCategory = "";
+    let currentSearchQuery = "";
 
     function loadMyOrderIds() {
       try {
@@ -638,6 +673,7 @@
         if (el) el.classList.toggle("hidden", t !== name);
       });
       document.getElementById("nav-home").classList.toggle("active", name === "home" || name === "restaurant-menu");
+      document.getElementById("nav-search").classList.remove("active");
       document.getElementById("nav-cart").classList.toggle("active", name === "cart");
       document.getElementById("nav-orders").classList.toggle("active", name === "orders");
 
@@ -652,6 +688,17 @@
       if (name === "orders") {
         loadOrders();
         ordersPollTimer = setInterval(loadOrders, 5000);
+      }
+    }
+
+    function focusSearchTab() {
+      switchTab("home");
+      document.getElementById("nav-search").classList.add("active");
+      document.getElementById("nav-home").classList.remove("active");
+      const input = document.getElementById("searchInput");
+      if (input) {
+        input.focus();
+        input.scrollIntoView({ behavior: "smooth", block: "center" });
       }
     }
 
@@ -699,7 +746,15 @@
     }
 
     function handleSearch(q) {
-      loadHome(q);
+      currentSearchQuery = (q || "").trim();
+      loadHome(currentSearchQuery);
+    }
+
+    function selectCategory(catName) {
+      const normalized = String(catName || "").trim();
+      activeCategory = activeCategory === normalized ? "" : normalized;
+      renderCategories();
+      renderRestaurants();
     }
 
     function backToRecommendedRestaurants() {
@@ -764,27 +819,56 @@
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
-    async function loadHome(q = "") {
-      const res = await fetch("/api/home?q=" + encodeURIComponent(q));
-      const data = await res.json();
-
-      cachedRestaurants = data.restaurants || [];
-      cachedMenu = data.menu || [];
-
-      const cats = data.categories || [];
-      document.getElementById("catList").innerHTML =
-        `<div class="cat" onclick="loadHome('')">
+    function renderCategories() {
+      const catListEl = document.getElementById("catList");
+      if (!catListEl) return;
+      const allActive = !activeCategory ? "active" : "";
+      catListEl.innerHTML =
+        `<div class="cat ${allActive}" onclick="selectCategory('')">
            <div style="width:38px;height:38px;border-radius:10px;background:#e0f2fe;color:#0369a1;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;">ALL</div>
            <span>ទាំងអស់</span>
          </div>` +
-        cats.map(c => `
-          <div class="cat" onclick="loadHome('${String(c.name).replace(/'/g, "\\'")}')">
-            <img src="${c.image_url}" alt="${c.name}" />
-            <span>${c.name}</span>
-          </div>
-        `).join("");
+        cachedCategories.map(c => {
+          const name = String(c.name || "");
+          const isActive = activeCategory && activeCategory.toLowerCase() === name.toLowerCase() ? "active" : "";
+          const encoded = encodeURIComponent(name);
+          return `
+            <div class="cat ${isActive}" onclick="selectCategory(decodeURIComponent('${encoded}'))">
+              <img src="${c.image_url}" alt="${name}" />
+              <span>${name}</span>
+            </div>
+          `;
+        }).join("");
+    }
 
-      document.getElementById("restList").innerHTML = cachedRestaurants.map(r => `
+    function renderRestaurants() {
+      const restListEl = document.getElementById("restList");
+      if (!restListEl) return;
+
+      let list = cachedRestaurants.slice();
+      if (activeCategory) {
+        const catLower = activeCategory.toLowerCase();
+        const matchingMenuRestIds = new Set(
+          cachedMenu
+            .filter(m => String(m.category || m.category_name || "").toLowerCase().includes(catLower))
+            .map(m => getMenuRestaurantId(m))
+            .filter(Boolean)
+        );
+        const filtered = list.filter(r => {
+          const hay = `${r.name || ""} ${r.cuisine || ""} ${r.category || ""} ${r.promo_tag || ""}`.toLowerCase();
+          return hay.includes(catLower) || matchingMenuRestIds.has(String(r.id));
+        });
+        if (filtered.length || !currentSearchQuery) {
+          list = filtered;
+        }
+      }
+
+      if (!list.length) {
+        restListEl.innerHTML = `<p style="color:#64748b; padding:0 14px;">រកមិនឃើញហាងសម្រាប់ category "${activeCategory || currentSearchQuery}" ទេ។</p>`;
+        return;
+      }
+
+      restListEl.innerHTML = list.map(r => `
         <div class="card clickable-rest" onclick="openRestaurantMenu(${r.id})">
           <img src="${r.image_url}" alt="${r.name}" />
           <div class="card-body">
@@ -797,6 +881,18 @@
           </div>
         </div>
       `).join("");
+    }
+
+    async function loadHome(q = "") {
+      const res = await fetch("/api/home?q=" + encodeURIComponent(q));
+      const data = await res.json();
+
+      cachedCategories = data.categories || [];
+      cachedRestaurants = data.restaurants || [];
+      cachedMenu = data.menu || [];
+
+      renderCategories();
+      renderRestaurants();
 
       if (selectedRestaurantId !== null && !document.getElementById("tab-restaurant-menu").classList.contains("hidden")) {
         openRestaurantMenu(selectedRestaurantId);
