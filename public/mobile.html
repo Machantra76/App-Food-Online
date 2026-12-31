@@ -129,24 +129,6 @@
       display: inline-block; background: var(--blue-soft); color: var(--blue-dark);
       padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
     }
-    .owner-badge-mine {
-      display: inline-block; background: #dcfce7; color: #166534;
-      padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 800;
-    }
-    .owner-badge-other {
-      display: inline-block; background: #fef3c7; color: #92400e;
-      padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 800;
-    }
-    .order-filter-row {
-      display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap;
-    }
-    .filter-pill {
-      border: 1px solid #bae6fd; background: #fff; color: var(--blue-dark);
-      padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer;
-    }
-    .filter-pill.active {
-      background: var(--blue); color: #fff; border-color: var(--blue);
-    }
     /* របារនាទី / ETA Progress Bar */
     .eta-wrap { margin-top: 8px; }
     .eta-meta {
@@ -396,10 +378,6 @@
   <!-- TAB: ORDERS -->
   <div id="tab-orders" class="hidden" style="padding:14px;">
     <div class="section-title" style="margin:0 0 12px;">ប្រវត្តិការកុម្ម៉ង់</div>
-    <div class="order-filter-row">
-      <button id="filterMineBtn" type="button" class="filter-pill active" onclick="setOrderFilter('mine')">របស់ខ្ញុំ</button>
-      <button id="filterAllBtn" type="button" class="filter-pill" onclick="setOrderFilter('all')">ទាំងអស់ (យើង + គេ)</button>
-    </div>
     <div id="orderList"></div>
   </div>
 
@@ -424,8 +402,6 @@
     let cachedRestaurants = [];
     let cachedMenu = [];
     let cachedCartItems = [];
-    let cachedOrders = [];
-    let orderFilterMode = "mine"; // "mine" | "all"
     let pendingCartIds = new Set();
     let selectedRestaurantId = null;
 
@@ -448,22 +424,10 @@
       } catch (_) {}
     }
 
-    function isOrderMine(order) {
-      if (!order || typeof order !== "object") return false;
+    function filterDeviceOrders(orders = []) {
       const myOrderIds = loadMyOrderIds();
-      if (order.id !== undefined && myOrderIds.has(String(order.id))) {
-        return true;
-      }
-      const orderUserId = order.user_id ?? order.userId ?? order.customer_id ?? order.customerId;
-      if (orderUserId !== undefined && orderUserId !== null && String(orderUserId) === String(activeUserId)) {
-        const orderPhone = String(order.customer_phone ?? order.customerPhone ?? order.phone ?? "").trim();
-        const myPhone = String(customerProfile.phone || "").trim();
-        if (myPhone && orderPhone) {
-          return orderPhone === myPhone;
-        }
-        return true;
-      }
-      return false;
+      if (!myOrderIds.size) return [];
+      return orders.filter(o => o && o.id !== undefined && myOrderIds.has(String(o.id)));
     }
 
     function saveProfileToStorage() {
@@ -653,13 +617,12 @@
     function updateOrderBadge(orders = []) {
       const badge = document.getElementById("notifBadge");
       if (!badge) return;
-      const mineOrders = orders.filter(isOrderMine);
-      const source = mineOrders.length > 0 ? mineOrders : orders;
-      const activeOrders = source.filter(o => {
+      const mineOrders = filterDeviceOrders(orders);
+      const activeOrders = mineOrders.filter(o => {
         const st = String(o.status || "").toUpperCase();
         return st !== "DELIVERED" && st !== "COMPLETED" && st !== "CANCELLED";
       });
-      const count = activeOrders.length > 0 ? activeOrders.length : source.length;
+      const count = activeOrders.length > 0 ? activeOrders.length : mineOrders.length;
       if (count > 0) {
         badge.textContent = count > 99 ? "99+" : String(count);
         badge.classList.remove("hidden");
@@ -713,8 +676,7 @@
         const data = await res.json();
         const orders = data.orders || [];
         updateOrderBadge(orders);
-        const mineOrders = orders.filter(isOrderMine);
-        const displayOrders = mineOrders.length > 0 ? mineOrders : orders;
+        const displayOrders = filterDeviceOrders(orders);
         if (!displayOrders.length) {
           document.getElementById("notifList").innerHTML = `<p style="color:#64748b; margin:0;">មិនទាន់មានការជូនដំណឹងថ្មីទេ។</p>`;
           return;
@@ -957,26 +919,20 @@
       }
     }
 
-    function setOrderFilter(mode) {
-      orderFilterMode = mode === "all" ? "all" : "mine";
-      document.getElementById("filterMineBtn").classList.toggle("active", orderFilterMode === "mine");
-      document.getElementById("filterAllBtn").classList.toggle("active", orderFilterMode === "all");
-      renderOrdersList(cachedOrders);
-    }
+    async function loadOrders() {
+      const res = await fetch("/api/orders/" + activeUserId);
+      const { orders } = await res.json();
+      const allOrders = orders || [];
+      updateOrderBadge(allOrders);
+      const list = filterDeviceOrders(allOrders);
 
-    function renderOrdersList(list = []) {
-      const filtered = orderFilterMode === "all" ? list : list.filter(isOrderMine);
       const container = document.getElementById("orderList");
-      if (!filtered.length) {
-        container.innerHTML = `<p style="color:#64748b;">${
-          orderFilterMode === "mine"
-            ? "មិនទាន់មាន Order របស់អ្នកទេ។ ចុច «ទាំងអស់ (យើង + គេ)» ដើម្បីមើលទាំងអស់។"
-            : "មិនទាន់មានប្រវត្តិការកុម្ម៉ង់ទេ។"
-        }</p>`;
+      if (!list.length) {
+        container.innerHTML = `<p style="color:#64748b;">មិនទាន់មានប្រវត្តិការកុម្ម៉ង់នៅលើទូរស័ព្ទនេះទេ។</p>`;
         return;
       }
 
-      container.innerHTML = filtered.map(o => {
+      container.innerHTML = list.map(o => {
         const items = Array.isArray(o.items)
           ? o.items
           : Array.isArray(o.order_items)
@@ -996,18 +952,11 @@
           : `<div style="margin-top:6px; font-size:12px; color:#64748b;">មិនមានបញ្ជីមុខម្ហូប</div>`;
 
         const eta = getOrderEtaInfo(o);
-        const mine = isOrderMine(o);
-        const ownerLabel = mine
-          ? `<span class="owner-badge-mine">របស់យើង</span>`
-          : `<span class="owner-badge-other">របស់គេ${o.customer_name ? ` • ${o.customer_name}` : ""}</span>`;
 
         return `
           <div class="card" style="margin:0 0 10px; padding:12px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                <strong class="num">Order #${o.id}</strong>
-                ${ownerLabel}
-              </div>
+            <div style="display:flex; justify-content:space-between;">
+              <strong class="num">Order #${o.id}</strong>
               <span class="badge">${o.status}</span>
             </div>
             ${itemsHtml}
@@ -1024,15 +973,6 @@
           </div>
         `;
       }).join("");
-    }
-
-    async function loadOrders() {
-      const res = await fetch("/api/orders/" + activeUserId);
-      const { orders } = await res.json();
-      const list = orders || [];
-      cachedOrders = list;
-      updateOrderBadge(list);
-      renderOrdersList(list);
     }
 
     const hasSavedProfile = loadProfileFromStorage();
