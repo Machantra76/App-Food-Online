@@ -107,7 +107,9 @@
       document.querySelectorAll("[data-order-eta]").forEach(el => {
         const status = el.getAttribute("data-order-status");
         const acceptedAt = el.getAttribute("data-accepted-at");
-        const etaMins = Number(el.getAttribute("data-order-eta") || 25);
+        const etaRaw = el.getAttribute("data-order-eta");
+        const etaMins = etaRaw ? Number(etaRaw) : null;
+
         if (status === "DELIVERED") {
           el.textContent = "✅ បានដឹកជញ្ជូនរួចរាល់";
           return;
@@ -116,8 +118,12 @@
           el.textContent = "❌ បានបោះបង់";
           return;
         }
+        if (!etaMins) {
+          el.textContent = "⏱️ រង់ចាំ Admin កំណត់ម៉ោង";
+          return;
+        }
         if (!acceptedAt) {
-          el.textContent = `⏱️ រង់ចាំបញ្ជាក់ (~${etaMins} នាទី)`;
+          el.textContent = `⏱️ រង់ចាំបញ្ជាក់ (${etaMins} នាទី)`;
           return;
         }
         const target = new Date(acceptedAt).getTime() + etaMins * 60000;
@@ -228,7 +234,7 @@
       });
       const data = await res.json();
       if (res.ok) {
-        alert(`ការកុម្ម៉ង់ #${data.order.id} បានបញ្ជូនទៅ Admin! ប៉ាន់ស្មាន ${data.order.estimated_minutes} នាទី។`);
+        alert(`ការកុម្ម៉ង់ #${data.order.id} បានបញ្ជូនទៅ Admin រួចរាល់!`);
         loadCart();
         switchTab("orders");
       }
@@ -250,7 +256,7 @@
           <div class="timer-badge num" style="margin-left:0; margin-top:6px;"
             data-order-status="${o.status}"
             data-accepted-at="${o.accepted_at || ""}"
-            data-order-eta="${o.estimated_minutes || 25}"></div>
+            data-order-eta="${o.estimated_minutes ?? ""}"></div>
           <div class="num" style="font-weight:800; color:#0284c7; margin-top:6px;">សរុប: $${Number(o.total_amount).toFixed(2)}</div>
         </div>
       `).join("");
