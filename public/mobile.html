@@ -351,6 +351,17 @@
       switchTab("home");
     }
 
+    function getMenuRestaurantId(item) {
+      const rawId =
+        item.restaurant_id ??
+        item.restaurantId ??
+        item.restaurant?.id ??
+        null;
+      return rawId === null || rawId === undefined || rawId === ""
+        ? null
+        : String(rawId);
+    }
+
     function openRestaurantMenu(restaurantId) {
       const rest = cachedRestaurants.find(r => String(r.id) === String(restaurantId));
       if (!rest) return;
@@ -373,20 +384,15 @@
         </div>
       `;
 
-      const filteredMenu = cachedMenu.filter(m => {
-        if (m.restaurant_id !== undefined && m.restaurant_id !== null) {
-          return String(m.restaurant_id) === String(rest.id);
-        }
-        if (m.restaurantId !== undefined && m.restaurantId !== null) {
-          return String(m.restaurantId) === String(rest.id);
-        }
-        return true;
-      });
+      const targetRestId = String(rest.id);
+      const hasAnyRestaurantIdField = cachedMenu.some(m => getMenuRestaurantId(m) !== null);
+      const filteredMenu = hasAnyRestaurantIdField
+        ? cachedMenu.filter(m => getMenuRestaurantId(m) === targetRestId)
+        : [];
 
-      const listToRender = filteredMenu.length ? filteredMenu : cachedMenu;
-
-      document.getElementById("menuList").innerHTML = listToRender.length
-        ? listToRender.map(m => `
+      const menuGrid = document.getElementById("menuList");
+      menuGrid.innerHTML = filteredMenu.length
+        ? filteredMenu.map(m => `
           <div class="menu-item">
             <img src="${m.image_url}" alt="${m.name}" />
             <button class="add-btn" onclick="addCart(${m.id})">+</button>
@@ -394,7 +400,11 @@
             <div class="num" style="color:#0284c7; font-weight:800; font-size:14px;">$${Number(m.price).toFixed(2)}</div>
           </div>
         `).join("")
-        : `<p style="color:#64748b; padding:0 14px;">មិនទាន់មានមុខម្ហូបសម្រាប់ហាងនេះទេ។</p>`;
+        : `<p style="color:#64748b; padding:0 14px; grid-column:1 / -1;">${
+            hasAnyRestaurantIdField
+              ? "ហាងនេះមិនទាន់មានមុខម្ហូប (restaurant_id) ក្នុងបញ្ជីទេ។"
+              : "API មិនទាន់បញ្ជូន restaurant_id សម្រាប់មុខម្ហូបទេ។"
+          }</p>`;
 
       switchTab("restaurant-menu");
       window.scrollTo({ top: 0, behavior: "smooth" });
