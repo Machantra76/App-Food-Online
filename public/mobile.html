@@ -544,8 +544,7 @@
       align-items: center;
       justify-content: center;
       text-align: center;
-      min-height: calc(100vh - 250px);
-      padding: 24px 16px 32px;
+      padding: 28px 16px 26px;
       animation: fadeInModal 0.25s ease;
     }
     .empty-basket-wrap {
@@ -591,6 +590,28 @@
     }
     .browse-blue-btn:active {
       transform: scale(0.96);
+    }
+
+    /* Slide-in section inside In Cart (below checkout button) */
+    .cart-store-section {
+      margin-top: 22px;
+      animation: cartStoreSlideIn 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .cart-store-section .section-title {
+      margin: 0 0 10px;
+    }
+    .cart-store-section .card {
+      margin: 0 0 14px;
+    }
+    @keyframes cartStoreSlideIn {
+      from {
+        opacity: 0;
+        transform: translateY(22px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
     }
 
     /* ============================================================
@@ -997,6 +1018,12 @@
       </div>
       <input id="addrInput" class="search-box" style="margin:12px 0; border:1px solid #cbd5e1;" value="Phnom Penh, Cambodia" />
       <button class="btn-primary" onclick="checkout()">បញ្ជាទិញឥឡូវនេះ (<span id="cartTotal" class="num">$0.00</span>)</button>
+    </div>
+
+    <!-- SLIDE-IN STORE SECTION BELOW CHECKOUT BUTTON IN CART -->
+    <div id="cartStoreMenuSection" class="cart-store-section">
+      <div class="section-title">មុខម្ហូបមាននៅក្នុងហាង</div>
+      <div id="cartRestList"></div>
     </div>
   </div>
 
@@ -1497,6 +1524,7 @@
       }
       if (name === "cart") {
         updateCustomerSummaryUI();
+        renderCartStoreSection(true);
         loadCart();
       }
       if (name === "orders") {
@@ -1767,16 +1795,12 @@
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
-    function renderRestaurants() {
-      const restListEl = document.getElementById("restList");
-      if (!restListEl) return;
-
+    function buildRestaurantsCardsHtml() {
       if (!cachedRestaurants.length) {
-        restListEl.innerHTML = `<p style="color:#64748b; padding:0 14px;">រកមិនឃើញហាង${currentSearchQuery ? ` "${currentSearchQuery}"` : ""} ទេ។</p>`;
-        return;
+        return `<p style="color:#64748b; padding:0 14px;">រកមិនឃើញហាង${currentSearchQuery ? ` "${currentSearchQuery}"` : ""} ទេ។</p>`;
       }
 
-      restListEl.innerHTML = cachedRestaurants.map(r => {
+      return cachedRestaurants.map(r => {
         const ratingInfo = getRestaurantRatingInfo(r);
         return `
           <div class="card clickable-rest" onclick="openRestaurantMenu(${r.id})">
@@ -1800,6 +1824,28 @@
           </div>
         `;
       }).join("");
+    }
+
+    function renderCartStoreSection(replaySlide = false) {
+      const section = document.getElementById("cartStoreMenuSection");
+      const listEl = document.getElementById("cartRestList");
+      if (!section || !listEl) return;
+
+      listEl.innerHTML = buildRestaurantsCardsHtml();
+
+      if (replaySlide) {
+        section.style.animation = "none";
+        void section.offsetWidth;
+        section.style.animation = "";
+      }
+    }
+
+    function renderRestaurants() {
+      const restListEl = document.getElementById("restList");
+      if (restListEl) {
+        restListEl.innerHTML = buildRestaurantsCardsHtml();
+      }
+      renderCartStoreSection(false);
     }
 
     async function loadHome(q = "") {
