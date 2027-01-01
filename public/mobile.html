@@ -35,7 +35,7 @@
       margin: 0;
       background: var(--bg);
       color: var(--text);
-      padding-bottom: 98px;
+      padding-bottom: 158px;
       line-height: 1.55;
       font-size: 14px;
     }
@@ -270,6 +270,10 @@
       font-size: 21px; font-weight: 700; line-height: 1; cursor: pointer;
       display: inline-flex; align-items: center; justify-content: center;
       box-shadow: 0 4px 10px rgba(2, 132, 199, 0.35);
+      transition: transform 0.14s ease;
+    }
+    .add-btn:active {
+      transform: scale(0.88);
     }
     .add-btn span {
       display: block;
@@ -530,6 +534,195 @@
       font-size: 12px; color: #475569; margin-bottom: 12px;
       background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 10px;
     }
+
+    /* ============================================================
+       EMPTY CART VIEW (BLUE BASKET WITH "FOOD BLUE" + BLUE BROWSE)
+       ============================================================ */
+    .empty-cart-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      min-height: calc(100vh - 250px);
+      padding: 24px 16px 32px;
+      animation: fadeInModal 0.25s ease;
+    }
+    .empty-basket-wrap {
+      width: 210px;
+      height: 155px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 14px;
+      animation: basketFloat 3.2s ease-in-out infinite;
+    }
+    @keyframes basketFloat {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-5px); }
+    }
+    .empty-cart-title {
+      font-size: 24px;
+      font-weight: 800;
+      color: #0f172a;
+      margin: 0 0 6px;
+      letter-spacing: -0.01em;
+    }
+    .empty-cart-sub {
+      font-size: 14px;
+      font-weight: 500;
+      color: #64748b;
+      margin: 0 0 22px;
+    }
+    .browse-blue-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 32px;
+      border-radius: 12px;
+      border: none;
+      background: linear-gradient(135deg, #0ea5e9, #0284c7);
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(2, 132, 199, 0.32);
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+    }
+    .browse-blue-btn:active {
+      transform: scale(0.96);
+    }
+
+    /* ============================================================
+       SLIDE-UP MINI CART BAR ABOVE BOTTOM NAV
+       ============================================================ */
+    .slide-cart-bar {
+      position: fixed;
+      left: 12px;
+      right: 12px;
+      bottom: 68px;
+      z-index: 18;
+      background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%);
+      color: #ffffff;
+      border-radius: 18px;
+      padding: 9px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: 0 12px 28px rgba(2, 132, 199, 0.36);
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      cursor: pointer;
+      transform: translateY(140%);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+    }
+    .slide-cart-bar.visible {
+      transform: translateY(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .slide-cart-bar.bump {
+      animation: barPulsePop 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes barPulsePop {
+      0% { transform: translateY(0) scale(1); }
+      45% { transform: translateY(-4px) scale(1.02); }
+      100% { transform: translateY(0) scale(1); }
+    }
+    .slide-cart-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+    }
+    .slide-cart-thumb-wrap {
+      position: relative;
+      width: 44px;
+      height: 44px;
+      flex-shrink: 0;
+    }
+    .slide-cart-thumb {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      object-fit: cover;
+      border: 2px solid #ffffff;
+      background: #e0f2fe;
+      display: block;
+      box-shadow: 0 4px 10px rgba(3, 105, 161, 0.25);
+    }
+    .slide-cart-qty-badge {
+      position: absolute;
+      top: -5px;
+      right: -5px;
+      min-width: 20px;
+      height: 20px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: #ffffff;
+      color: #0284c7;
+      font-size: 11px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.2);
+    }
+    .slide-cart-info {
+      min-width: 0;
+      flex: 1;
+    }
+    .slide-cart-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.3;
+    }
+    .slide-cart-sub {
+      font-size: 11px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.9);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .slide-cart-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .slide-cart-price {
+      background: rgba(255, 255, 255, 0.2);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      padding: 5px 10px;
+      border-radius: 11px;
+      font-size: 13px;
+      font-weight: 800;
+      color: #ffffff;
+    }
+    .slide-cart-close {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(15, 23, 42, 0.22);
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
     .nav {
       position: fixed;
       bottom: 10px;
@@ -723,19 +916,124 @@
   <!-- TAB: CART -->
   <div id="tab-cart" class="hidden" style="padding:14px;">
     <div class="section-title" style="margin:0 0 12px;">In Cart</div>
-    <div id="cartItems"></div>
-    <div id="customerSummaryCard" class="card hidden" style="margin:0 0 10px; padding:12px; font-size:12px; color:#334155;">
-      <div style="font-weight:700; color:var(--blue-dark); margin-bottom:4px;">ព័ត៌មានភ្ញៀវ (ពី Sign Up)</div>
-      <div id="customerSummaryText">មិនទាន់បានចុះឈ្មោះ</div>
+
+    <!-- EMPTY CART STATE (BLUE BASKET WITH "FOOD BLUE" + BLUE BROWSE BUTTON) -->
+    <div id="emptyCartState" class="empty-cart-box">
+      <div class="empty-basket-wrap" aria-hidden="true">
+        <svg width="200" height="150" viewBox="0 0 220 165" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="blueBasketRim" x1="25" y1="62" x2="195" y2="74" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#38bdf8" />
+              <stop offset="50%" stop-color="#0ea5e9" />
+              <stop offset="100%" stop-color="#0284c7" />
+            </linearGradient>
+            <linearGradient id="blueBasketBody" x1="40" y1="70" x2="180" y2="148" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#0ea5e9" />
+              <stop offset="55%" stop-color="#0284c7" />
+              <stop offset="100%" stop-color="#0369a1" />
+            </linearGradient>
+            <linearGradient id="blueBasketInner" x1="45" y1="64" x2="175" y2="82" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#0369a1" />
+              <stop offset="100%" stop-color="#075985" />
+            </linearGradient>
+            <radialGradient id="basketShadow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#0284c7" stop-opacity="0.22" />
+              <stop offset="100%" stop-color="#0284c7" stop-opacity="0" />
+            </radialGradient>
+          </defs>
+
+          <!-- Soft Ground Shadow -->
+          <ellipse cx="110" cy="153" rx="68" ry="8" fill="url(#basketShadow)" />
+
+          <!-- Back Black Handle -->
+          <path d="M58 66 C56 36, 98 28, 128 54" stroke="#1e293b" stroke-width="6.5" stroke-linecap="round" />
+
+          <!-- Basket Inner Opening -->
+          <path d="M36 67 H184 L179 76 H41 L36 67 Z" fill="url(#blueBasketInner)" />
+
+          <!-- Front Black Handle (tilted like video basket) -->
+          <path d="M46 66 C42 26, 92 16, 122 52" stroke="#0f172a" stroke-width="7.5" stroke-linecap="round" />
+          <circle cx="46" cy="66" r="4.5" fill="#334155" />
+          <circle cx="122" cy="53" r="4.5" fill="#334155" />
+
+          <!-- Main Blue Basket Body -->
+          <path d="M34 72 L47 137 C48.4 143.5 54 148 60.6 148 H159.4 C166 148 171.6 143.5 173 137 L186 72 H34 Z" fill="url(#blueBasketBody)" />
+
+          <!-- Subtle Mesh Slots on Left & Right Sides -->
+          <g fill="#075985" opacity="0.45">
+            <rect x="48" y="86" width="5" height="22" rx="2.5" transform="rotate(9 48 86)" />
+            <rect x="57" y="86" width="5" height="22" rx="2.5" transform="rotate(7 57 86)" />
+            <rect x="52" y="114" width="5" height="20" rx="2.5" transform="rotate(9 52 114)" />
+            <rect x="61" y="114" width="5" height="20" rx="2.5" transform="rotate(7 61 114)" />
+
+            <rect x="167" y="86" width="5" height="22" rx="2.5" transform="rotate(-9 167 86)" />
+            <rect x="158" y="86" width="5" height="22" rx="2.5" transform="rotate(-7 158 86)" />
+            <rect x="163" y="114" width="5" height="20" rx="2.5" transform="rotate(-9 163 114)" />
+            <rect x="154" y="114" width="5" height="20" rx="2.5" transform="rotate(-7 154 114)" />
+          </g>
+
+          <!-- Center Brand Badge Plate on the Blue Basket -->
+          <rect x="68" y="89" width="84" height="44" rx="10" fill="#0369a1" fill-opacity="0.42" stroke="#7dd3fc" stroke-width="1.3" />
+          <text x="110" y="108" text-anchor="middle" fill="#ffffff" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="14" letter-spacing="1.2">FOOD</text>
+          <text x="110" y="125" text-anchor="middle" fill="#bae6fd" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="14" letter-spacing="1.4">BLUE</text>
+
+          <!-- Top Thick Blue Basket Rim -->
+          <rect x="28" y="63" width="164" height="11" rx="5.5" fill="url(#blueBasketRim)" />
+          <rect x="32" y="64.5" width="156" height="3" rx="1.5" fill="#bae6fd" opacity="0.65" />
+        </svg>
+      </div>
+
+      <h3 class="empty-cart-title">Hungry?</h3>
+      <p class="empty-cart-sub">You haven't added anything to your cart!</p>
+      <button type="button" class="browse-blue-btn" onclick="switchTab('home')">Browse</button>
     </div>
-    <input id="addrInput" class="search-box" style="margin:12px 0; border:1px solid #cbd5e1;" value="Phnom Penh, Cambodia" />
-    <button class="btn-primary" onclick="checkout()">បញ្ជាទិញឥឡូវនេះ (<span id="cartTotal" class="num">$0.00</span>)</button>
+
+    <!-- FILLED CART CONTENT -->
+    <div id="filledCartSection" class="hidden">
+      <div id="cartItems"></div>
+      <div id="customerSummaryCard" class="card hidden" style="margin:0 0 10px; padding:12px; font-size:12px; color:#334155;">
+        <div style="font-weight:700; color:var(--blue-dark); margin-bottom:4px;">ព័ត៌មានភ្ញៀវ (ពី Sign Up)</div>
+        <div id="customerSummaryText">មិនទាន់បានចុះឈ្មោះ</div>
+      </div>
+      <input id="addrInput" class="search-box" style="margin:12px 0; border:1px solid #cbd5e1;" value="Phnom Penh, Cambodia" />
+      <button class="btn-primary" onclick="checkout()">បញ្ជាទិញឥឡូវនេះ (<span id="cartTotal" class="num">$0.00</span>)</button>
+    </div>
   </div>
 
   <!-- TAB: ORDERS -->
   <div id="tab-orders" class="hidden" style="padding:14px;">
     <div class="section-title" style="margin:0 0 12px;">ប្រវត្តិការកុម្ម៉ង់</div>
     <div id="orderList"></div>
+  </div>
+
+  <!-- SLIDE-UP MINI CART BAR (EMERGES ABOVE BOTTOM NAV WHEN CLICKING + ON FOOD) -->
+  <div id="slideCartBar" class="slide-cart-bar" onclick="openCartFromSlideBar()">
+    <div class="slide-cart-left">
+      <div class="slide-cart-thumb-wrap">
+        <img
+          id="slideCartImg"
+          class="slide-cart-thumb"
+          src="/images/banner.jpg"
+          alt="មុខម្ហូប"
+          onerror="this.onerror=null;this.src='/images/banner.jpg';"
+        />
+        <span id="slideCartCount" class="slide-cart-qty-badge num">1</span>
+      </div>
+      <div class="slide-cart-info">
+        <div id="slideCartTitle" class="slide-cart-title">មុខម្ហូបក្នុងកន្ត្រក</div>
+        <div id="slideCartSub" class="slide-cart-sub">ចុចដើម្បីមើល Cart</div>
+      </div>
+    </div>
+    <div class="slide-cart-right">
+      <span id="slideCartTotal" class="slide-cart-price num">$0.00</span>
+      <button
+        type="button"
+        class="slide-cart-close"
+        onclick="dismissSlideCartBar(event)"
+        aria-label="បិទរបារ"
+        title="បិទ"
+      >×</button>
+    </div>
   </div>
 
   <div class="nav">
@@ -767,6 +1065,9 @@
     let pendingCartIds = new Set();
     let selectedRestaurantId = null;
     let currentSearchQuery = "";
+    let activeTabName = "home";
+    let slideCartDismissed = false;
+    let lastAddedFoodSnapshot = null;
 
     function isItemOutOfStock(item) {
       if (!item) return false;
@@ -1176,6 +1477,7 @@
     }
 
     function switchTab(name) {
+      activeTabName = name;
       ["home", "restaurant-menu", "cart", "orders"].forEach(t => {
         const el = document.getElementById("tab-" + t);
         if (el) el.classList.toggle("hidden", t !== name);
@@ -1204,6 +1506,8 @@
           if (cachedOrdersList.length) renderOrdersList(cachedOrdersList);
         }, 15000);
       }
+
+      updateSlideCartBar(cachedCartItems, false);
     }
 
     function focusSearchTab() {
@@ -1525,14 +1829,81 @@
       }
     }
 
+    /* ============================================================
+       SLIDE-UP MINI CART BAR CONTROLS
+       ============================================================ */
+    function resolveFoodImage(item) {
+      if (!item) return "/images/banner.jpg";
+      if (item.image_url) return item.image_url;
+      const idKey = String(item.menu_item_id ?? item.id ?? "");
+      const sourceMenu = cachedAllMenu.length ? cachedAllMenu : cachedMenu;
+      const match = sourceMenu.find(m => String(m.id) === idKey);
+      return match?.image_url || "/images/banner.jpg";
+    }
+
+    function updateSlideCartBar(items = cachedCartItems, triggerBump = false) {
+      const bar = document.getElementById("slideCartBar");
+      if (!bar) return;
+
+      const count = items.reduce((s, i) => s + Number(i.quantity || 0), 0);
+      const total = items.reduce((s, i) => s + Number(i.price || 0) * Number(i.quantity || 0), 0);
+
+      if (count <= 0 || slideCartDismissed || activeTabName === "cart") {
+        bar.classList.remove("visible");
+        return;
+      }
+
+      const activeItem = lastAddedFoodSnapshot || items[items.length - 1];
+      const imgUrl = resolveFoodImage(activeItem);
+      const imgEl = document.getElementById("slideCartImg");
+      const countEl = document.getElementById("slideCartCount");
+      const titleEl = document.getElementById("slideCartTitle");
+      const subEl = document.getElementById("slideCartSub");
+      const totalEl = document.getElementById("slideCartTotal");
+
+      if (imgEl && imgUrl) imgEl.src = imgUrl;
+      if (countEl) countEl.textContent = count;
+      if (titleEl) titleEl.textContent = activeItem?.name || `${count} មុខម្ហូបក្នុងកន្ត្រក`;
+      if (subEl) subEl.textContent = `បានជ្រើសរើស ${count} មុខ • ចុចមើលកន្ត្រក`;
+      if (totalEl) totalEl.textContent = "$" + total.toFixed(2);
+
+      bar.classList.add("visible");
+      if (triggerBump) {
+        bar.classList.remove("bump");
+        void bar.offsetWidth;
+        bar.classList.add("bump");
+      }
+    }
+
+    function dismissSlideCartBar(event) {
+      if (event) event.stopPropagation();
+      slideCartDismissed = true;
+      const bar = document.getElementById("slideCartBar");
+      if (bar) bar.classList.remove("visible");
+    }
+
+    function openCartFromSlideBar() {
+      switchTab("cart");
+    }
+
     function renderCartState(items = cachedCartItems) {
       const count = items.reduce((s, i) => s + Number(i.quantity || 0), 0);
       const total = items.reduce((s, i) => s + Number(i.price) * Number(i.quantity || 0), 0);
       document.getElementById("cartBadge").textContent = count;
       document.getElementById("cartTotal").textContent = "$" + total.toFixed(2);
 
-      document.getElementById("cartItems").innerHTML = items.length
-        ? items.map(i => {
+      const emptyCartState = document.getElementById("emptyCartState");
+      const filledCartSection = document.getElementById("filledCartSection");
+
+      if (items.length === 0) {
+        if (emptyCartState) emptyCartState.classList.remove("hidden");
+        if (filledCartSection) filledCartSection.classList.add("hidden");
+        document.getElementById("cartItems").innerHTML = "";
+        lastAddedFoodSnapshot = null;
+      } else {
+        if (emptyCartState) emptyCartState.classList.add("hidden");
+        if (filledCartSection) filledCartSection.classList.remove("hidden");
+        document.getElementById("cartItems").innerHTML = items.map(i => {
           const isBusy = pendingCartIds.has(String(i.menu_item_id));
           const { orig, pct } = getDiscountMeta(i);
           return `
@@ -1550,8 +1921,10 @@
               </div>
             </div>
           `;
-        }).join("")
-        : `<p style="color:#64748b;">មិនទាន់មានមុខម្ហូបក្នុងកន្ត្រកទេ</p>`;
+        }).join("");
+      }
+
+      updateSlideCartBar(items, false);
     }
 
     async function addCart(menuItemId, delta = 1) {
@@ -1571,12 +1944,16 @@
       const previousItems = cachedCartItems.map(i => ({ ...i }));
       if (existing) {
         existing.quantity = Number(existing.quantity || 0) + Number(delta);
+        if (menuItem?.image_url && !existing.image_url) {
+          existing.image_url = menuItem.image_url;
+        }
         cachedCartItems = cachedCartItems.filter(i => Number(i.quantity) > 0);
       } else if (delta > 0) {
         if (menuItem) {
           cachedCartItems.push({
             menu_item_id: menuItem.id,
             name: menuItem.name,
+            image_url: menuItem.image_url,
             price: menuItem.price,
             original_price: menuItem.original_price,
             discount_percent: menuItem.discount_percent,
@@ -1584,7 +1961,23 @@
           });
         }
       }
+
+      if (delta > 0) {
+        const picked = menuItem || existing;
+        if (picked) {
+          lastAddedFoodSnapshot = {
+            menu_item_id: picked.menu_item_id ?? picked.id,
+            name: picked.name,
+            image_url: resolveFoodImage(picked)
+          };
+        }
+        slideCartDismissed = false;
+      }
+
       renderCartState(cachedCartItems);
+      if (delta > 0) {
+        updateSlideCartBar(cachedCartItems, true);
+      }
 
       try {
         const res = await fetch("/api/cart", {
@@ -1610,7 +2003,10 @@
     async function loadCart() {
       const res = await fetch("/api/cart/" + activeUserId);
       const { items } = await res.json();
-      cachedCartItems = items || [];
+      cachedCartItems = (items || []).map(item => ({
+        ...item,
+        image_url: resolveFoodImage(item)
+      }));
       renderCartState(cachedCartItems);
     }
 
@@ -1679,6 +2075,7 @@
           saveMyOrderId(data.order.id);
           getOrderTrackSnapshot(data.order);
         }
+        lastAddedFoodSnapshot = null;
         loadOrders();
         loadCart();
         showOrderSuccessModal(data?.order, deliveryAddress, cartSubtotal);
