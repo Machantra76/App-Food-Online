@@ -246,8 +246,23 @@
     .menu-item {
       background: var(--card); border-radius: 16px; padding: 10px;
       box-shadow: 0 3px 10px rgba(2, 132, 199, 0.08); position: relative;
+      cursor: pointer;
     }
     .menu-item img { width: 100%; height: 100px; object-fit: cover; border-radius: 12px; display: block; }
+    .menu-store-tag {
+      display: inline-block;
+      margin-top: 5px;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--blue-dark);
+      background: var(--blue-soft);
+      padding: 2px 7px;
+      border-radius: 999px;
+      max-width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     .add-btn {
       position: absolute; right: 14px; top: 90px; width: 34px; height: 34px;
       padding: 0; border-radius: 50%; border: 2px solid #ffffff;
@@ -577,6 +592,14 @@
 
   <!-- TAB: HOME -->
   <div id="tab-home">
+    <div id="searchMenuSection" class="hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin:16px 14px 10px;">
+        <div class="section-title" style="margin:0;">លទ្ធផលស្វែងរកមុខម្ហូប</div>
+        <span id="searchMenuCount" class="badge num">0 មុខ</span>
+      </div>
+      <div id="searchMenuList" class="menu-grid"></div>
+    </div>
+
     <div id="beerCategorySection" class="beer-section hidden">
       <div class="beer-head">
         <div>
@@ -644,6 +667,7 @@
     let etaLiveTickTimer = null;
     let cachedRestaurants = [];
     let cachedMenu = [];
+    let cachedAllMenu = [];
     let cachedCartItems = [];
     let cachedOrdersList = [];
     let pendingCartIds = new Set();
@@ -1115,6 +1139,7 @@
 
     function handleSearch(q) {
       currentSearchQuery = (q || "").trim();
+      renderSearchMenuResults();
       loadHome(currentSearchQuery);
     }
 
@@ -1134,12 +1159,81 @@
         : String(rawId);
     }
 
+    function normalizeSearchText(v) {
+      return String(v || "").toLowerCase().trim();
+    }
+
+    function renderSearchMenuResults() {
+      const section = document.getElementById("searchMenuSection");
+      const listEl = document.getElementById("searchMenuList");
+      const countEl = document.getElementById("searchMenuCount");
+      if (!section || !listEl || !countEl) return;
+
+      const query = normalizeSearchText(currentSearchQuery);
+      if (!query) {
+        section.classList.add("hidden");
+        listEl.innerHTML = "";
+        return;
+      }
+
+      const tokens = query.split(/\s+/).filter(Boolean);
+      const sourceMenu = cachedAllMenu.length ? cachedAllMenu : cachedMenu;
+
+      const matches = sourceMenu.filter(m => {
+        const restId = getMenuRestaurantId(m);
+        const rest = cachedRestaurants.find(r => String(r.id) === String(restId));
+        const haystack = normalizeSearchText([
+          m.name,
+          m.description,
+          m.category_name,
+          m.category,
+          m.restaurant_name,
+          rest?.name,
+          rest?.cuisine
+        ].filter(Boolean).join(" "));
+        return tokens.every(t => haystack.includes(t));
+      });
+
+      section.classList.remove("hidden");
+      countEl.textContent = `${matches.length} មុខ`;
+
+      if (!matches.length) {
+        listEl.innerHTML = `<p style="color:#64748b; padding:0 14px; grid-column:1 / -1;">រកមិនឃើញមុខម្ហូប "${currentSearchQuery}" ទេ។</p>`;
+        return;
+      }
+
+      listEl.innerHTML = matches.map(m => {
+        const restId = getMenuRestaurantId(m);
+        const rest = cachedRestaurants.find(r => String(r.id) === String(restId));
+        const storeName = rest ? rest.name : (m.restaurant_name || "ហាងអាហារ");
+        const clickAttr = rest ? `onclick="openRestaurantMenu(${rest.id})"` : "";
+        return `
+          <div class="menu-item" ${clickAttr}>
+            <img
+              src="${m.image_url}"
+              alt="${m.name}"
+              onerror="this.onerror=null;this.src='/images/banner.jpg';"
+            />
+            <button
+              type="button"
+              class="add-btn"
+              onclick="event.stopPropagation(); addCart(${m.id});"
+            ><span>+</span></button>
+            <div style="font-weight:700; font-size:13px; margin-top:8px; line-height:1.4;">${m.name}</div>
+            ${renderMenuPriceHtml(m, 14)}
+            <span class="menu-store-tag">🏪 ${storeName}</span>
+          </div>
+        `;
+      }).join("");
+    }
+
     function renderBeerCategoryRow() {
       const section = document.getElementById("beerCategorySection");
       const row = document.getElementById("beerRow");
       if (!section || !row) return;
 
-      const beerMenus = cachedMenu.filter(m => {
+      const sourceMenu = cachedAllMenu.length ? cachedAllMenu : cachedMenu;
+      const beerMenus = sourceMenu.filter(m => {
         const text = `${m.name || ""} ${m.category_name || ""} ${m.category || ""}`.toLowerCase();
         return text.includes("ឈុត beer") || text.includes("beer");
       });
@@ -1207,10 +1301,11 @@
         </div>
       `;
 
+      const sourceMenu = cachedAllMenu.length ? cachedAllMenu : cachedMenu;
       const targetRestId = String(rest.id);
-      const hasAnyRestaurantIdField = cachedMenu.some(m => getMenuRestaurantId(m) !== null);
+      const hasAnyRestaurantIdField = sourceMenu.some(m => getMenuRestaurantId(m) !== null);
       const filteredMenu = hasAnyRestaurantIdField
-        ? cachedMenu.filter(m => getMenuRestaurantId(m) === targetRestId)
+        ? sourceMenu.filter(m => getMenuRestaurantId(m) === targetRestId)
         : [];
 
       const menuGrid = document.getElementById("menuList");
@@ -1276,7 +1371,17 @@
 
       cachedRestaurants = data.restaurants || [];
       cachedMenu = data.menu || [];
+      if (!q) {
+        cachedAllMenu = cachedMenu.slice();
+      } else if (cachedMenu.length) {
+        const byId = new Map(cachedAllMenu.map(item => [String(item.id), item]));
+        for (const item of cachedMenu) {
+          byId.set(String(item.id), item);
+        }
+        cachedAllMenu = Array.from(byId.values());
+      }
 
+      renderSearchMenuResults();
       renderBeerCategoryRow();
       renderRestaurants();
 
@@ -1325,7 +1430,8 @@
         existing.quantity = Number(existing.quantity || 0) + Number(delta);
         cachedCartItems = cachedCartItems.filter(i => Number(i.quantity) > 0);
       } else if (delta > 0) {
-        const menuItem = cachedMenu.find(m => String(m.id) === key);
+        const sourceMenu = cachedAllMenu.length ? cachedAllMenu : cachedMenu;
+        const menuItem = sourceMenu.find(m => String(m.id) === key);
         if (menuItem) {
           cachedCartItems.push({
             menu_item_id: menuItem.id,
