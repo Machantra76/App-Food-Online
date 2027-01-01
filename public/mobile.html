@@ -632,6 +632,7 @@
     const USER_ID = 1;
     const PROFILE_STORAGE_KEY = "bluebite_customer_profile_v1";
     const MY_ORDER_IDS_KEY = "bluebite_my_order_ids_v1";
+    const ORDER_ETA_TRACK_KEY = "bluebite_order_eta_track_v1";
     let activeUserId = USER_ID;
     let customerProfile = {
       name: "",
@@ -640,9 +641,11 @@
       gps: null
     };
     let ordersPollTimer = null;
+    let etaLiveTickTimer = null;
     let cachedRestaurants = [];
     let cachedMenu = [];
     let cachedCartItems = [];
+    let cachedOrdersList = [];
     let pendingCartIds = new Set();
     let selectedRestaurantId = null;
     let currentSearchQuery = "";
@@ -733,6 +736,60 @@
         set.add(String(orderId));
         localStorage.setItem(MY_ORDER_IDS_KEY, JSON.stringify(Array.from(set)));
       } catch (_) {}
+    }
+
+    function loadEtaTrackMap() {
+      try {
+        const raw = localStorage.getItem(ORDER_ETA_TRACK_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return parsed && typeof parsed === "object" ? parsed : {};
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function saveEtaTrackMap(map) {
+      try {
+        localStorage.setItem(ORDER_ETA_TRACK_KEY, JSON.stringify(map));
+      } catch (_) {}
+    }
+
+    function getOrderTrackSnapshot(order) {
+      const id = String(order?.id ?? "");
+      if (!id) return null;
+      const map = loadEtaTrackMap();
+      const now = Date.now();
+      const rawEta = order.eta_minutes !== null && order.eta_minutes !== undefined && order.eta_minutes !== ""
+        ? Math.max(0, Number(order.eta_minutes))
+        : null;
+      const serverRefRaw = order.eta_updated_at || order.updated_at || order.created_at;
+      const serverRefMs = serverRefRaw ? new Date(serverRefRaw).getTime() : NaN;
+
+      let entry = map[id];
+      let changed = false;
+
+      if (!entry) {
+        entry = {
+          firstSeenAt: Number.isFinite(serverRefMs) ? serverRefMs : now,
+          etaMinutes: rawEta,
+          etaSetAt: rawEta !== null ? (Number.isFinite(serverRefMs) ? serverRefMs : now) : null
+        };
+        map[id] = entry;
+        changed = true;
+      } else {
+        if (!Number.isFinite(entry.firstSeenAt)) {
+          entry.firstSeenAt = Number.isFinite(serverRefMs) ? serverRefMs : now;
+          changed = true;
+        }
+        if (rawEta !== null && entry.etaMinutes !== rawEta) {
+          entry.etaMinutes = rawEta;
+          entry.etaSetAt = Number.isFinite(serverRefMs) ? serverRefMs : now;
+          changed = true;
+        }
+      }
+
+      if (changed) saveEtaTrackMap(map);
+      return entry;
     }
 
     function filterDeviceOrders(orders = []) {
@@ -915,15 +972,42 @@
       if (rawStatus === "CANCELLED") {
         return { label: "បានបោះបង់", percent: 0 };
       }
+
+      const snap = getOrderTrackSnapshot(order);
+      const now = Date.now();
+
       if (order.eta_minutes !== null && order.eta_minutes !== undefined && order.eta_minutes !== "") {
-        const mins = Math.max(0, Number(order.eta_minutes));
-        const pct = mins === 0 ? 100 : Math.max(15, Math.min(95, Math.round((1 - mins / 60) * 100)));
-        return { label: mins === 0 ? "បានដឹកដល់" : `ប្រមាណ ${mins} នាទី`, percent: pct };
+        const baseMins = Math.max(0, Number(order.eta_minutes));
+        const refMs = snap?.etaSetAt || now;
+        const elapsedMins = Math.max(0, (now - refMs) / 60000);
+        const remainingMins = baseMins === 0 ? 0 : Math.max(0, Math.ceil(baseMins - elapsedMins));
+        const denom = Math.max(baseMins, 30);
+        const pct = remainingMins === 0
+          ? 100
+          : Math.max(15, Math.min(95, Math.round((1 - remainingMins / denom) * 100)));
+        return {
+          label: remainingMins === 0 ? "ជិតដឹកដល់ / បានដឹកដល់" : `ប្រមាណ ${remainingMins} នាទី`,
+          percent: pct
+        };
       }
-      if (rawStatus === "PREPARING") {
-        return { label: "កំពុងរៀបចំ (~25 នាទី)", percent: 45 };
+
+      const createdMs = order.created_at ? new Date(order.created_at).getTime() : NaN;
+      const startMs = Number.isFinite(createdMs) ? createdMs : (snap?.firstSeenAt || now);
+      const elapsedMins = Math.max(0, Math.floor((now - startMs) / 60000));
+
+      if (rawStatus === "PREPARING" || rawStatus === "CONFIRMED") {
+        const estRemaining = Math.max(5, 25 - elapsedMins);
+        const pct = Math.max(40, Math.min(90, 45 + Math.min(45, elapsedMins * 2)));
+        return { label: `កំពុងរៀបចំ (~${estRemaining} នាទី)`, percent: pct };
       }
-      return { label: "រង់ចាំ Admin កំណត់នាទី", percent: 20 };
+
+      const pct = Math.min(38, 20 + elapsedMins * 2);
+      return {
+        label: elapsedMins > 0
+          ? `រង់ចាំ Admin (${elapsedMins} នាទីកន្លង)`
+          : "រង់ចាំ Admin កំណត់នាទី",
+        percent: pct
+      };
     }
 
     function updateOrderBadge(orders = []) {
@@ -958,6 +1042,10 @@
         clearInterval(ordersPollTimer);
         ordersPollTimer = null;
       }
+      if (etaLiveTickTimer) {
+        clearInterval(etaLiveTickTimer);
+        etaLiveTickTimer = null;
+      }
       if (name === "cart") {
         updateCustomerSummaryUI();
         loadCart();
@@ -965,6 +1053,9 @@
       if (name === "orders") {
         loadOrders();
         ordersPollTimer = setInterval(loadOrders, 5000);
+        etaLiveTickTimer = setInterval(() => {
+          if (cachedOrdersList.length) renderOrdersList(cachedOrdersList);
+        }, 15000);
       }
     }
 
@@ -1339,6 +1430,7 @@
       if (res.ok) {
         if (data?.order?.id !== undefined) {
           saveMyOrderId(data.order.id);
+          getOrderTrackSnapshot(data.order);
         }
         loadOrders();
         loadCart();
@@ -1346,14 +1438,9 @@
       }
     }
 
-    async function loadOrders() {
-      const res = await fetch("/api/orders/" + activeUserId);
-      const { orders } = await res.json();
-      const allOrders = orders || [];
-      updateOrderBadge(allOrders);
-      const list = filterDeviceOrders(allOrders);
-
+    function renderOrdersList(list = []) {
       const container = document.getElementById("orderList");
+      if (!container) return;
       if (!list.length) {
         container.innerHTML = `<p style="color:#64748b;">មិនទាន់មានប្រវត្តិការកុម្ម៉ង់នៅលើទូរស័ព្ទនេះទេ។</p>`;
         return;
@@ -1400,6 +1487,16 @@
           </div>
         `;
       }).join("");
+    }
+
+    async function loadOrders() {
+      const res = await fetch("/api/orders/" + activeUserId);
+      const { orders } = await res.json();
+      const allOrders = orders || [];
+      updateOrderBadge(allOrders);
+      const list = filterDeviceOrders(allOrders);
+      cachedOrdersList = list;
+      renderOrdersList(list);
     }
 
     const hasSavedProfile = loadProfileFromStorage();
