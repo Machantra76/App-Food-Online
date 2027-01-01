@@ -1639,6 +1639,12 @@
       }
     }
 
+    function scrollPageToTop() {
+      window.scrollTo({ top: 0, behavior: "auto" });
+      if (document.documentElement) document.documentElement.scrollTop = 0;
+      if (document.body) document.body.scrollTop = 0;
+    }
+
     function switchTab(name) {
       activeTabName = name;
       ["home", "restaurant-menu", "cart", "orders"].forEach(t => {
@@ -1659,9 +1665,11 @@
         etaLiveTickTimer = null;
       }
       if (name === "cart") {
+        scrollPageToTop();
         updateCustomerSummaryUI();
         renderCartStoreSection(true);
         loadCart();
+        requestAnimationFrame(scrollPageToTop);
       }
       if (name === "orders") {
         loadOrders();
