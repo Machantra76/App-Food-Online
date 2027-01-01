@@ -186,6 +186,11 @@
       margin: 6px 0 8px;
       line-height: 1.4;
     }
+    .card-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
     .like-btn {
       border: 1px solid #bae6fd;
       background: #f0f9ff;
@@ -200,6 +205,62 @@
       background: #0284c7;
       color: #ffffff;
       border-color: #0284c7;
+    }
+    /* Blue Circle Share Button */
+    .share-circle-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 2px solid #e0f2fe;
+      background: linear-gradient(135deg, #0ea5e9, #0284c7);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(2, 132, 199, 0.32);
+      transition: transform 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+      flex-shrink: 0;
+    }
+    .share-circle-btn svg {
+      width: 16px;
+      height: 16px;
+      fill: none;
+      stroke: #ffffff;
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .share-circle-btn:hover {
+      background: linear-gradient(135deg, #0284c7, #0369a1);
+      box-shadow: 0 6px 16px rgba(2, 132, 199, 0.42);
+    }
+    .share-circle-btn:active {
+      transform: scale(0.88);
+    }
+    /* Share Toast */
+    .share-toast {
+      position: fixed;
+      left: 50%;
+      bottom: 128px;
+      transform: translateX(-50%) translateY(16px);
+      background: linear-gradient(135deg, #0369a1, #0284c7);
+      color: #ffffff;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 0 10px 26px rgba(2, 132, 199, 0.38);
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      z-index: 100;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      white-space: nowrap;
+    }
+    .share-toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
     }
     /* Discount & Strike-through Price */
     .price-row {
@@ -792,6 +853,9 @@
   </style>
 </head>
 <body>
+  <!-- SHARE TOAST -->
+  <div id="shareToast" class="share-toast" role="status" aria-live="polite"></div>
+
   <!-- FIRST-OPEN SIGN UP MODAL -->
   <div id="signupModal" class="signup-modal">
     <div class="signup-panel" onclick="event.stopPropagation()">
@@ -1095,6 +1159,77 @@
     let activeTabName = "home";
     let slideCartDismissed = false;
     let lastAddedFoodSnapshot = null;
+    let shareToastTimer = null;
+
+    function showShareToast(msg) {
+      const toast = document.getElementById("shareToast");
+      if (!toast) return;
+      toast.textContent = msg;
+      toast.classList.add("show");
+      if (shareToastTimer) clearTimeout(shareToastTimer);
+      shareToastTimer = setTimeout(() => {
+        toast.classList.remove("show");
+      }, 2200);
+    }
+
+    function renderShareCircleButton(restaurantId) {
+      return `
+        <button
+          type="button"
+          class="share-circle-btn"
+          onclick="shareRestaurant(event, ${restaurantId})"
+          aria-label="ចែករំលែកហាង"
+          title="Share"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="18" cy="5" r="3"></circle>
+            <circle cx="6" cy="12" r="3"></circle>
+            <circle cx="18" cy="19" r="3"></circle>
+            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+          </svg>
+        </button>
+      `;
+    }
+
+    async function shareRestaurant(event, restaurantId) {
+      if (event) event.stopPropagation();
+      const rest = cachedRestaurants.find(r => String(r.id) === String(restaurantId));
+      const name = rest?.name || "BlueBite";
+      const cuisine = rest?.cuisine ? ` • ${rest.cuisine}` : "";
+      const shareUrl = `${window.location.origin}${window.location.pathname}?restaurant=${encodeURIComponent(restaurantId)}`;
+      const shareText = `🍽️ ${name}${cuisine} — កុម្ម៉ង់នៅលើ BlueBite!`;
+
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: `${name} — BlueBite`,
+            text: shareText,
+            url: shareUrl
+          });
+          showShareToast("✓ បានចែករំលែករួចរាល់");
+          return;
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+        }
+      }
+
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(`${shareText} ${shareUrl}`);
+        } else {
+          const tmp = document.createElement("textarea");
+          tmp.value = `${shareText} ${shareUrl}`;
+          document.body.appendChild(tmp);
+          tmp.select();
+          document.execCommand("copy");
+          document.body.removeChild(tmp);
+        }
+        showShareToast("✓ បានចម្លងតំណភ្ជាប់ហាង");
+      } catch (_) {
+        showShareToast("មិនអាចចម្លងតំណភ្ជាប់បានទេ");
+      }
+    }
 
     function isItemOutOfStock(item) {
       if (!item) return false;
@@ -1760,9 +1895,12 @@
             ${rest.cuisine ? `<div class="cuisine-big">${rest.cuisine}</div>` : ""}
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
               ${rest.promo_tag ? `<span class="badge">${rest.promo_tag}</span>` : `<span></span>`}
-              <button class="like-btn ${ratingInfo.isLiked ? "liked" : ""}" onclick="toggleRestaurantLike(event, ${rest.id})">
-                ${ratingInfo.isLiked ? "♥ ពេញចិត្ត" : "♡ ពេញចិត្ត"} ${ratingInfo.votes ? `(${ratingInfo.votes})` : ""}
-              </button>
+              <div class="card-actions">
+                <button class="like-btn ${ratingInfo.isLiked ? "liked" : ""}" onclick="toggleRestaurantLike(event, ${rest.id})">
+                  ${ratingInfo.isLiked ? "♥ ពេញចិត្ត" : "♡ ពេញចិត្ត"} ${ratingInfo.votes ? `(${ratingInfo.votes})` : ""}
+                </button>
+                ${renderShareCircleButton(rest.id)}
+              </div>
             </div>
           </div>
         </div>
@@ -1816,9 +1954,12 @@
               ${r.cuisine ? `<div class="cuisine-big">${r.cuisine}</div>` : ""}
               <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
                 ${r.promo_tag ? `<span class="badge">${r.promo_tag}</span>` : `<span></span>`}
-                <button class="like-btn ${ratingInfo.isLiked ? "liked" : ""}" onclick="toggleRestaurantLike(event, ${r.id})">
-                  ${ratingInfo.isLiked ? "♥ ពេញចិត្ត" : "♡ ពេញចិត្ត"} ${ratingInfo.votes ? `(${ratingInfo.votes})` : ""}
-                </button>
+                <div class="card-actions">
+                  <button class="like-btn ${ratingInfo.isLiked ? "liked" : ""}" onclick="toggleRestaurantLike(event, ${r.id})">
+                    ${ratingInfo.isLiked ? "♥ ពេញចិត្ត" : "♡ ពេញចិត្ត"} ${ratingInfo.votes ? `(${ratingInfo.votes})` : ""}
+                  </button>
+                  ${renderShareCircleButton(r.id)}
+                </div>
               </div>
             </div>
           </div>
