@@ -20,6 +20,17 @@ const pool = new Pool({
   ssl: { rejectUnauthorized: false },
 });
 
+function resolveDeviceKey(req, explicitDeviceId = null) {
+  const raw =
+    explicitDeviceId ??
+    req.body?.deviceId ??
+    req.query?.deviceId ??
+    req.headers["x-device-id"] ??
+    "";
+  const cleaned = String(raw || "").trim().replace(/[^a-zA-Z0-9._:-]/g, "").slice(0, 120);
+  return cleaned || null;
+}
+
 function computeRestaurantRating({ rating, likes_count, ratings_count, reviews_count }) {
   const likes = Math.max(0, Number(likes_count) || 0);
   const ratingsCount = Math.max(0, Number(ratings_count) || 0);
@@ -45,6 +56,7 @@ async function initDB() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS users (
       id SERIAL PRIMARY KEY,
+      device_key VARCHAR(120),
       name VARCHAR(120) NOT NULL,
       phone VARCHAR(40),
       address TEXT,
@@ -76,8 +88,9 @@ async function initDB() {
     CREATE TABLE IF NOT EXISTS restaurant_likes (
       restaurant_id INT NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
       user_id INT NOT NULL,
+      device_key VARCHAR(120) NOT NULL DEFAULT 'default',
       created_at TIMESTAMPTZ DEFAULT NOW(),
-      PRIMARY KEY (restaurant_id, user_id)
+      PRIMARY KEY (restaurant_id, device_key)
     );
     CREATE TABLE IF NOT EXISTS menu_items (
       id SERIAL PRIMARY KEY,
@@ -92,13 +105,15 @@ async function initDB() {
     CREATE TABLE IF NOT EXISTS cart_items (
       id SERIAL PRIMARY KEY,
       user_id INT NOT NULL,
+      device_key VARCHAR(120) NOT NULL DEFAULT 'default',
       menu_item_id INT REFERENCES menu_items(id) ON DELETE CASCADE,
       quantity INT NOT NULL DEFAULT 1,
-      UNIQUE(user_id, menu_item_id)
+      UNIQUE(device_key, menu_item_id)
     );
     CREATE TABLE IF NOT EXISTS orders (
       id SERIAL PRIMARY KEY,
       user_id INT NOT NULL,
+      device_key VARCHAR(120),
       total_amount NUMERIC(10,2) NOT NULL,
       delivery_address TEXT NOT NULL,
       customer_name VARCHAR(120),
@@ -136,11 +151,13 @@ async function initDB() {
 
   await pool.query(`
     ALTER TABLE orders
-    ADD COLUMN IF NOT EXISTS eta_minutes INT
+    ADD COLUMN IF NOT EXISTS eta_minutes INT,
+    ADD COLUMN IF NOT EXISTS device_key VARCHAR(120)
   `);
 
   await pool.query(`
     ALTER TABLE users
+    ADD COLUMN IF NOT EXISTS device_key VARCHAR(120),
     ADD COLUMN IF NOT EXISTS phone VARCHAR(40),
     ADD COLUMN IF NOT EXISTS address TEXT,
     ADD COLUMN IF NOT EXISTS gps_lat DOUBLE PRECISION,
@@ -157,6 +174,49 @@ async function initDB() {
     ADD COLUMN IF NOT EXISTS gps_lat DOUBLE PRECISION,
     ADD COLUMN IF NOT EXISTS gps_lng DOUBLE PRECISION,
     ADD COLUMN IF NOT EXISTS gps_accuracy DOUBLE PRECISION
+  `);
+
+  await pool.query(`
+    ALTER TABLE cart_items
+    ADD COLUMN IF NOT EXISTS device_key VARCHAR(120) NOT NULL DEFAULT 'default'
+  `);
+  await pool.query(`
+    UPDATE cart_items
+    SET device_key = 'user:' || user_id::text
+    WHERE device_key IS NULL OR device_key = '' OR device_key = 'default'
+  `);
+  await pool.query(`
+    ALTER TABLE cart_items
+    DROP CONSTRAINT IF EXISTS cart_items_user_id_menu_item_id_key
+  `);
+  await pool.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS cart_items_device_menu_uidx
+    ON cart_items (device_key, menu_item_id)
+  `);
+
+  await pool.query(`
+    ALTER TABLE restaurant_likes
+    ADD COLUMN IF NOT EXISTS device_key VARCHAR(120) NOT NULL DEFAULT 'default'
+  `);
+  await pool.query(`
+    UPDATE restaurant_likes
+    SET device_key = 'user:' || user_id::text
+    WHERE device_key IS NULL OR device_key = '' OR device_key = 'default'
+  `);
+  await pool.query(`
+    ALTER TABLE restaurant_likes
+    DROP CONSTRAINT IF EXISTS restaurant_likes_pkey
+  `);
+  await pool.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS restaurant_likes_device_uidx
+    ON restaurant_likes (restaurant_id, device_key)
+  `);
+
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS users_device_key_idx ON users (device_key)
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS orders_device_key_idx ON orders (device_key)
   `);
 
   const catCount = await pool.query("SELECT COUNT(*) FROM categories");
@@ -198,9 +258,10 @@ async function initDB() {
   }
 }
 
-// Sign Up / រក្សាទុក Profile ភ្ញៀវ + GPS (មិន overwrite user id=1 របស់អ្នកផ្សេង)
+// Sign Up / រក្សាទុក Profile ភ្ញៀវ + GPS (បំបែកតាម device_key មិន overwrite អ្នកផ្សេង)
 app.post("/api/users/signup", async (req, res) => {
   const { userId, name, phone, address, gps } = req.body || {};
+  const deviceKey = resolveDeviceKey(req);
   const cleanName = String(name || "").trim();
   const cleanPhone = String(phone || "").trim();
   const cleanAddress = String(address || "").trim();
@@ -222,9 +283,12 @@ app.post("/api/users/signup", async (req, res) => {
     let row;
     const requestedId = Number(userId);
 
-    if (Number.isInteger(requestedId) && requestedId > 1) {
-      const existing = await pool.query("SELECT id FROM users WHERE id = $1", [requestedId]);
-      if (existing.rows.length) {
+    if (deviceKey) {
+      const existingByDevice = await pool.query(
+        "SELECT id FROM users WHERE device_key = $1 ORDER BY id DESC LIMIT 1",
+        [deviceKey]
+      );
+      if (existingByDevice.rows.length) {
         const updated = await pool.query(
           `UPDATE users
            SET name = $1,
@@ -237,16 +301,38 @@ app.post("/api/users/signup", async (req, res) => {
                updated_at = NOW()
            WHERE id = $7
            RETURNING *`,
-          [cleanName, cleanPhone, cleanAddress, validLat, validLng, validAccuracy, requestedId]
+          [cleanName, cleanPhone, cleanAddress, validLat, validLng, validAccuracy, existingByDevice.rows[0].id]
         );
         row = updated.rows[0];
       }
     }
 
-    if (!row) {
+    if (!row && Number.isInteger(requestedId) && requestedId > 1) {
+      const existing = await pool.query("SELECT id, device_key FROM users WHERE id = $1", [requestedId]);
+      if (existing.rows.length && (!existing.rows[0].device_key || existing.rows[0].device_key === deviceKey)) {
+        const updated = await pool.query(
+          `UPDATE users
+           SET device_key = COALESCE($1, device_key),
+               name = $2,
+               phone = $3,
+               address = $4,
+               location_label = $4,
+               gps_lat = $5,
+               gps_lng = $6,
+               gps_accuracy = $7,
+               updated_at = NOW()
+           WHERE id = $8
+           RETURNING *`,
+          [deviceKey, cleanName, cleanPhone, cleanAddress, validLat, validLng, validAccuracy, requestedId]
+        );
+        row = updated.rows[0];
+      }
+    }
+
+    if (!row && !deviceKey) {
       const byPhone = await pool.query(
         `SELECT id FROM users
-         WHERE phone = $1 AND id > 1
+         WHERE phone = $1 AND id > 1 AND device_key IS NULL
          ORDER BY id DESC LIMIT 1`,
         [cleanPhone]
       );
@@ -271,10 +357,10 @@ app.post("/api/users/signup", async (req, res) => {
 
     if (!row) {
       const inserted = await pool.query(
-        `INSERT INTO users (name, phone, address, location_label, gps_lat, gps_lng, gps_accuracy, updated_at)
-         VALUES ($1, $2, $3, $3, $4, $5, $6, NOW())
+        `INSERT INTO users (device_key, name, phone, address, location_label, gps_lat, gps_lng, gps_accuracy, updated_at)
+         VALUES ($1, $2, $3, $4, $4, $5, $6, $7, NOW())
          RETURNING *`,
-        [cleanName, cleanPhone, cleanAddress, validLat, validLng, validAccuracy]
+        [deviceKey, cleanName, cleanPhone, cleanAddress, validLat, validLng, validAccuracy]
       );
       row = inserted.rows[0];
     }
@@ -293,6 +379,7 @@ app.post("/api/restaurants/:id/like", async (req, res) => {
     return res.status(400).json({ error: "Invalid restaurant id" });
   }
   const safeUserId = Number.isInteger(userId) && userId > 0 ? userId : 1;
+  const deviceKey = resolveDeviceKey(req) || `user:${safeUserId}`;
 
   const client = await pool.connect();
   try {
@@ -305,21 +392,21 @@ app.post("/api/restaurants/:id/like", async (req, res) => {
     }
 
     const existing = await client.query(
-      "SELECT 1 FROM restaurant_likes WHERE restaurant_id = $1 AND user_id = $2",
-      [restaurantId, safeUserId]
+      "SELECT 1 FROM restaurant_likes WHERE restaurant_id = $1 AND device_key = $2",
+      [restaurantId, deviceKey]
     );
 
     let liked = false;
     if (existing.rows.length) {
       await client.query(
-        "DELETE FROM restaurant_likes WHERE restaurant_id = $1 AND user_id = $2",
-        [restaurantId, safeUserId]
+        "DELETE FROM restaurant_likes WHERE restaurant_id = $1 AND device_key = $2",
+        [restaurantId, deviceKey]
       );
       liked = false;
     } else {
       await client.query(
-        "INSERT INTO restaurant_likes (restaurant_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
-        [restaurantId, safeUserId]
+        "INSERT INTO restaurant_likes (restaurant_id, user_id, device_key) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+        [restaurantId, safeUserId, deviceKey]
       );
       liked = true;
     }
@@ -366,12 +453,13 @@ app.get("/api/home", async (req, res) => {
   const q = (req.query.q || "").trim();
   const userId = Number(req.query.userId || 1);
   const safeUserId = Number.isInteger(userId) && userId > 0 ? userId : 1;
+  const deviceKey = resolveDeviceKey(req) || `user:${safeUserId}`;
 
   const restQuery = q
     ? pool.query(
         `SELECT r.*,
           COALESCE(lc.likes_total, r.likes_count, 0)::int AS likes_count,
-          CASE WHEN ul.user_id IS NOT NULL THEN TRUE ELSE FALSE END AS liked_by_me
+          CASE WHEN ul.device_key IS NOT NULL THEN TRUE ELSE FALSE END AS liked_by_me
          FROM restaurants r
          LEFT JOIN (
            SELECT restaurant_id, COUNT(*)::int AS likes_total
@@ -379,15 +467,15 @@ app.get("/api/home", async (req, res) => {
            GROUP BY restaurant_id
          ) lc ON lc.restaurant_id = r.id
          LEFT JOIN restaurant_likes ul
-           ON ul.restaurant_id = r.id AND ul.user_id = $2
+           ON ul.restaurant_id = r.id AND ul.device_key = $2
          WHERE r.name ILIKE $1 OR r.cuisine ILIKE $1
          ORDER BY r.id DESC`,
-        [`%${q}%`, safeUserId]
+        [`%${q}%`, deviceKey]
       )
     : pool.query(
         `SELECT r.*,
           COALESCE(lc.likes_total, r.likes_count, 0)::int AS likes_count,
-          CASE WHEN ul.user_id IS NOT NULL THEN TRUE ELSE FALSE END AS liked_by_me
+          CASE WHEN ul.device_key IS NOT NULL THEN TRUE ELSE FALSE END AS liked_by_me
          FROM restaurants r
          LEFT JOIN (
            SELECT restaurant_id, COUNT(*)::int AS likes_total
@@ -395,9 +483,9 @@ app.get("/api/home", async (req, res) => {
            GROUP BY restaurant_id
          ) lc ON lc.restaurant_id = r.id
          LEFT JOIN restaurant_likes ul
-           ON ul.restaurant_id = r.id AND ul.user_id = $1
+           ON ul.restaurant_id = r.id AND ul.device_key = $1
          ORDER BY r.id DESC`,
-        [safeUserId]
+        [deviceKey]
       );
 
   const [categories, restaurants, menu] = await Promise.all([
@@ -431,6 +519,7 @@ app.get("/api/home", async (req, res) => {
     menu: menu.rows,
   });
 });
+
 // Edit Category
 app.patch("/api/categories/:id", async (req, res) => {
   const id = Number(req.params.id);
@@ -745,27 +834,35 @@ app.delete("/api/restaurants/:id", async (req, res) => {
   res.json({ ok: true, deletedId: result.rows[0].id });
 });
 
-// Cart
+// Cart (ដាច់ដោយឡែកតាម device_key)
 app.get("/api/cart/:userId", async (req, res) => {
+  const rawUserId = Number(req.params.userId);
+  const safeUserId = Number.isInteger(rawUserId) && rawUserId > 0 ? rawUserId : 1;
+  const deviceKey = resolveDeviceKey(req) || `user:${safeUserId}`;
+
   const { rows } = await pool.query(
     `SELECT c.menu_item_id, c.quantity, m.name, m.price, m.original_price, m.discount_percent, m.image_url
      FROM cart_items c JOIN menu_items m ON m.id = c.menu_item_id
-     WHERE c.user_id = $1 ORDER BY c.id`,
-    [req.params.userId]
+     WHERE c.device_key = $1 ORDER BY c.id`,
+    [deviceKey]
   );
   res.json({ items: rows });
 });
 
 app.post("/api/cart", async (req, res) => {
-  const { userId = 1, menuItemId, delta = 1 } = req.body;
+  const { userId = 1, menuItemId, delta = 1 } = req.body || {};
+  const rawUserId = Number(userId);
+  const safeUserId = Number.isInteger(rawUserId) && rawUserId > 0 ? rawUserId : 1;
+  const deviceKey = resolveDeviceKey(req) || `user:${safeUserId}`;
+
   await pool.query(
-    `INSERT INTO cart_items (user_id, menu_item_id, quantity)
-     VALUES ($1, $2, GREATEST($3, 1))
-     ON CONFLICT (user_id, menu_item_id)
-     DO UPDATE SET quantity = cart_items.quantity + $3`,
-    [userId, menuItemId, delta]
+    `INSERT INTO cart_items (user_id, device_key, menu_item_id, quantity)
+     VALUES ($1, $2, $3, GREATEST($4, 1))
+     ON CONFLICT (device_key, menu_item_id)
+     DO UPDATE SET quantity = cart_items.quantity + $4`,
+    [safeUserId, deviceKey, menuItemId, delta]
   );
-  await pool.query("DELETE FROM cart_items WHERE quantity <= 0");
+  await pool.query("DELETE FROM cart_items WHERE device_key = $1 AND quantity <= 0", [deviceKey]);
   res.json({ ok: true });
 });
 
@@ -781,14 +878,18 @@ app.post("/api/orders", async (req, res) => {
     customer,
   } = req.body || {};
 
+  const rawUserId = Number(userId);
+  const safeUserId = Number.isInteger(rawUserId) && rawUserId > 0 ? rawUserId : 1;
+  const deviceKey = resolveDeviceKey(req) || `user:${safeUserId}`;
+
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     const cart = await client.query(
       `SELECT c.menu_item_id, c.quantity, m.name, m.price
        FROM cart_items c JOIN menu_items m ON m.id = c.menu_item_id
-       WHERE c.user_id = $1`,
-      [userId]
+       WHERE c.device_key = $1`,
+      [deviceKey]
     );
     if (!cart.rows.length) {
       await client.query("ROLLBACK");
@@ -796,10 +897,15 @@ app.post("/api/orders", async (req, res) => {
     }
 
     const userRes = await client.query(
-      "SELECT name, phone, address, gps_lat, gps_lng, gps_accuracy FROM users WHERE id = $1",
-      [userId]
+      `SELECT id, name, phone, address, gps_lat, gps_lng, gps_accuracy
+       FROM users
+       WHERE device_key = $1 OR id = $2
+       ORDER BY CASE WHEN device_key = $1 THEN 0 ELSE 1 END, id DESC
+       LIMIT 1`,
+      [deviceKey, safeUserId]
     );
     const savedUser = userRes.rows[0] || {};
+    const orderOwnerId = savedUser.id || safeUserId;
 
     const finalName = (customer?.name || customerName || savedUser.name || "").trim() || null;
     const finalPhone = (customer?.phone || customerPhone || savedUser.phone || "").trim() || null;
@@ -821,13 +927,14 @@ app.post("/api/orders", async (req, res) => {
     const total = cart.rows.reduce((s, r) => s + Number(r.price) * r.quantity, 0);
     const orderRes = await client.query(
       `INSERT INTO orders (
-         user_id, total_amount, delivery_address,
+         user_id, device_key, total_amount, delivery_address,
          customer_name, customer_phone, customer_address,
          gps_lat, gps_lng, gps_accuracy
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        RETURNING *`,
       [
-        userId,
+        orderOwnerId,
+        deviceKey,
         total.toFixed(2),
         finalAddress,
         finalName,
@@ -848,7 +955,7 @@ app.post("/api/orders", async (req, res) => {
       );
     }
 
-    await client.query("DELETE FROM cart_items WHERE user_id = $1", [userId]);
+    await client.query("DELETE FROM cart_items WHERE device_key = $1", [deviceKey]);
     await client.query("COMMIT");
 
     if (process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) {
@@ -908,32 +1015,58 @@ app.get("/api/orders/:userId", async (req, res) => {
   if (!Number.isInteger(userId) || userId <= 0) {
     return res.status(400).json({ error: "Invalid user id" });
   }
-  const { rows } = await pool.query(
+  const deviceKey = resolveDeviceKey(req);
+
+  const queryText = deviceKey
+    ? `
+      SELECT o.*,
+        COALESCE(u.name, o.customer_name) AS resolved_customer_name,
+        COALESCE(u.phone, o.customer_phone) AS resolved_customer_phone,
+        COALESCE(o.customer_address, o.delivery_address, u.address) AS resolved_customer_address,
+        COALESCE(o.gps_lat, u.gps_lat) AS resolved_gps_lat,
+        COALESCE(o.gps_lng, u.gps_lng) AS resolved_gps_lng,
+        COALESCE(o.gps_accuracy, u.gps_accuracy) AS resolved_gps_accuracy,
+        COALESCE(
+          json_agg(
+            json_build_object('name', oi.item_name, 'price', oi.price, 'quantity', oi.quantity)
+            ORDER BY oi.id
+          ) FILTER (WHERE oi.id IS NOT NULL),
+          '[]'
+        ) AS items
+      FROM orders o
+      LEFT JOIN users u ON u.id = o.user_id
+      LEFT JOIN order_items oi ON oi.order_id = o.id
+      WHERE o.device_key = $1 OR (o.device_key IS NULL AND o.user_id = $2)
+      GROUP BY o.id, u.name, u.phone, u.address, u.gps_lat, u.gps_lng, u.gps_accuracy
+      ORDER BY o.created_at DESC
+      LIMIT 50
     `
-    SELECT o.*,
-      COALESCE(u.name, o.customer_name) AS resolved_customer_name,
-      COALESCE(u.phone, o.customer_phone) AS resolved_customer_phone,
-      COALESCE(o.customer_address, o.delivery_address, u.address) AS resolved_customer_address,
-      COALESCE(o.gps_lat, u.gps_lat) AS resolved_gps_lat,
-      COALESCE(o.gps_lng, u.gps_lng) AS resolved_gps_lng,
-      COALESCE(o.gps_accuracy, u.gps_accuracy) AS resolved_gps_accuracy,
-      COALESCE(
-        json_agg(
-          json_build_object('name', oi.item_name, 'price', oi.price, 'quantity', oi.quantity)
-          ORDER BY oi.id
-        ) FILTER (WHERE oi.id IS NOT NULL),
-        '[]'
-      ) AS items
-    FROM orders o
-    LEFT JOIN users u ON u.id = o.user_id
-    LEFT JOIN order_items oi ON oi.order_id = o.id
-    WHERE o.user_id = $1
-    GROUP BY o.id, u.name, u.phone, u.address, u.gps_lat, u.gps_lng, u.gps_accuracy
-    ORDER BY o.created_at DESC
-    LIMIT 50
-    `,
-    [userId]
-  );
+    : `
+      SELECT o.*,
+        COALESCE(u.name, o.customer_name) AS resolved_customer_name,
+        COALESCE(u.phone, o.customer_phone) AS resolved_customer_phone,
+        COALESCE(o.customer_address, o.delivery_address, u.address) AS resolved_customer_address,
+        COALESCE(o.gps_lat, u.gps_lat) AS resolved_gps_lat,
+        COALESCE(o.gps_lng, u.gps_lng) AS resolved_gps_lng,
+        COALESCE(o.gps_accuracy, u.gps_accuracy) AS resolved_gps_accuracy,
+        COALESCE(
+          json_agg(
+            json_build_object('name', oi.item_name, 'price', oi.price, 'quantity', oi.quantity)
+            ORDER BY oi.id
+          ) FILTER (WHERE oi.id IS NOT NULL),
+          '[]'
+        ) AS items
+      FROM orders o
+      LEFT JOIN users u ON u.id = o.user_id
+      LEFT JOIN order_items oi ON oi.order_id = o.id
+      WHERE o.user_id = $1
+      GROUP BY o.id, u.name, u.phone, u.address, u.gps_lat, u.gps_lng, u.gps_accuracy
+      ORDER BY o.created_at DESC
+      LIMIT 50
+    `;
+
+  const params = deviceKey ? [deviceKey, userId] : [userId];
+  const { rows } = await pool.query(queryText, params);
   res.json({ orders: rows });
 });
 
