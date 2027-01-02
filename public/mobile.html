@@ -50,6 +50,24 @@
     }
     .loc-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
     .header-badges { display: flex; align-items: center; gap: 8px; }
+    .install-header-btn {
+      height: 38px;
+      padding: 0 11px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      background: #ffffff;
+      color: #0284c7;
+      font-size: 12px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      box-shadow: 0 3px 10px rgba(2, 132, 199, 0.25);
+    }
+    .install-header-btn:active {
+      transform: scale(0.95);
+    }
     .bell-btn {
       position: relative;
       width: 38px;
@@ -91,6 +109,62 @@
     .search-box {
       width: 100%; padding: 11px 14px; border-radius: 14px; border: none;
       outline: none; font-size: 14px; font-weight: 500; background: #fff; color: var(--text);
+    }
+    /* AUTO INSTALL POPUP MODAL */
+    .auto-install-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.62);
+      backdrop-filter: blur(4px);
+      z-index: 95;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 16px;
+      animation: fadeInModal 0.2s ease;
+    }
+    .auto-install-panel {
+      width: 100%;
+      max-width: 400px;
+      background: linear-gradient(180deg, #f0f9ff 0%, #ffffff 35%);
+      border: 1px solid #bae6fd;
+      border-radius: 24px;
+      padding: 20px 18px 18px;
+      box-shadow: 0 20px 45px rgba(2, 132, 199, 0.34);
+      animation: popInModal 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .auto-install-top {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .auto-install-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 15px;
+      background: linear-gradient(135deg, #0ea5e9, #0284c7);
+      color: #ffffff;
+      font-size: 26px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 8px 18px rgba(2, 132, 199, 0.3);
+    }
+    .ios-guide-box {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 14px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: #334155;
+      margin-bottom: 14px;
+      line-height: 1.55;
+    }
+    .auto-install-actions {
+      display: flex;
+      gap: 10px;
     }
     /* ឈុត BEER ជួរដេក (ទទឹងវែងជាងមុន 2 ដង) */
     .beer-section {
@@ -857,6 +931,32 @@
   <!-- SHARE TOAST -->
   <div id="shareToast" class="share-toast" role="status" aria-live="polite"></div>
 
+  <!-- AUTO INSTALL APP MODAL -->
+  <div id="autoInstallModal" class="auto-install-modal hidden" onclick="closeAutoInstallModal(event)">
+    <div class="auto-install-panel" onclick="event.stopPropagation()">
+      <div class="auto-install-top">
+        <div class="auto-install-icon" aria-hidden="true">📲</div>
+        <div style="flex:1; min-width:0;">
+          <div style="font-size:16px; font-weight:800; color:var(--blue-dark);">ដំឡើង BlueBite App</div>
+          <div style="font-size:12px; color:#475569;">ដំឡើងលើអេក្រង់ទូរស័ព្ទ ដើម្បីបើកប្រើលឿនដូច App ពិត!</div>
+        </div>
+      </div>
+
+      <div id="iosInstallGuide" class="ios-guide-box hidden">
+        <strong>សម្រាប់ iPhone / iPad (Safari):</strong><br />
+        1. ចុចប៊ូតុង <strong>Share (⬆️)</strong> នៅខាងក្រោម Browser<br />
+        2. រំកិលចុះក្រោម ហើយជ្រើសរើស <strong>"Add to Home Screen"</strong>
+      </div>
+
+      <div class="auto-install-actions">
+        <button type="button" class="btn-secondary-soft" onclick="dismissAutoInstallModal()">ពេលក្រោយ</button>
+        <button id="confirmInstallBtn" type="button" class="btn-primary" style="flex:1.5; padding:12px; font-size:14px;" onclick="triggerPwaInstall()">
+          ដំឡើងឥឡូវនេះ
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- FIRST-OPEN SIGN UP MODAL -->
   <div id="signupModal" class="signup-modal">
     <div class="signup-panel" onclick="event.stopPropagation()">
@@ -941,6 +1041,9 @@
         <div id="headerLocText" style="font-weight:700; font-size:15px;">📍 Phnom Penh • AI Smart</div>
       </div>
       <div class="header-badges">
+        <button id="headerInstallBtn" class="install-header-btn hidden" onclick="openAutoInstallModal(true)" title="ដំឡើង App">
+          📲 Install
+        </button>
         <button id="notifBellBtn" class="bell-btn" onclick="toggleNotifications()" aria-label="ការជូនដំណឹង" title="ការជូនដំណឹង">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 2a6 6 0 0 0-6 6v3.586l-1.707 1.707A1 1 0 0 0 5 15h14a1 1 0 0 0 .707-1.707L18 11.586V8a6 6 0 0 0-6-6zm0 20a3 3 0 0 0 2.995-2.824L15 19H9a3 3 0 0 0 2.824 2.995L12 22z" />
@@ -1140,6 +1243,8 @@
     const PROFILE_STORAGE_KEY = "bluebite_customer_profile_v1";
     const MY_ORDER_IDS_KEY = "bluebite_my_order_ids_v1";
     const ORDER_ETA_TRACK_KEY = "bluebite_order_eta_track_v1";
+    const INSTALL_DISMISSED_KEY = "bluebite_install_dismissed_at_v1";
+    let deferredInstallPrompt = null;
     let activeUserId = USER_ID;
     let customerProfile = {
       name: "",
@@ -1161,6 +1266,131 @@
     let slideCartDismissed = false;
     let lastAddedFoodSnapshot = null;
     let shareToastTimer = null;
+
+    /* ============================================================
+       AUTO INSTALL PWA CONTROLLER
+       ============================================================ */
+    function isAppAlreadyInstalled() {
+      return (
+        window.matchMedia("(display-mode: standalone)").matches ||
+        window.navigator.standalone === true ||
+        document.referrer.includes("android-app://")
+      );
+    }
+
+    function isIosDevice() {
+      return /iphone|ipad|ipod/i.test(window.navigator.userAgent || "");
+    }
+
+    function wasInstallDismissedRecently() {
+      try {
+        const ts = Number(localStorage.getItem(INSTALL_DISMISSED_KEY) || 0);
+        // រំលឹកម្តងទៀតក្រោយ 12 ម៉ោង បើអ្នកប្រើចុច "ពេលក្រោយ"
+        return ts > 0 && Date.now() - ts < 12 * 60 * 60 * 1000;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function updateHeaderInstallButton() {
+      const btn = document.getElementById("headerInstallBtn");
+      if (!btn) return;
+      if (isAppAlreadyInstalled()) {
+        btn.classList.add("hidden");
+        return;
+      }
+      if (deferredInstallPrompt || isIosDevice()) {
+        btn.classList.remove("hidden");
+      }
+    }
+
+    function openAutoInstallModal(force = false) {
+      if (isAppAlreadyInstalled()) return;
+      if (!force && wasInstallDismissedRecently()) return;
+
+      const signupModal = document.getElementById("signupModal");
+      if (!force && signupModal && !signupModal.classList.contains("hidden")) {
+        return;
+      }
+
+      const modal = document.getElementById("autoInstallModal");
+      const iosBox = document.getElementById("iosInstallGuide");
+      const confirmBtn = document.getElementById("confirmInstallBtn");
+      if (!modal) return;
+
+      if (deferredInstallPrompt) {
+        if (iosBox) iosBox.classList.add("hidden");
+        if (confirmBtn) {
+          confirmBtn.classList.remove("hidden");
+          confirmBtn.textContent = "ដំឡើងឥឡូវនេះ";
+        }
+        modal.classList.remove("hidden");
+      } else if (isIosDevice()) {
+        if (iosBox) iosBox.classList.remove("hidden");
+        if (confirmBtn) confirmBtn.classList.add("hidden");
+        modal.classList.remove("hidden");
+      } else if (force) {
+        showShareToast("សូមបើក Menu របស់ Browser រួចចុច Install App / Add to Home Screen");
+      }
+    }
+
+    function closeAutoInstallModal(event) {
+      if (!event || event.target.id === "autoInstallModal") {
+        dismissAutoInstallModal();
+      }
+    }
+
+    function dismissAutoInstallModal() {
+      const modal = document.getElementById("autoInstallModal");
+      if (modal) modal.classList.add("hidden");
+      try {
+        localStorage.setItem(INSTALL_DISMISSED_KEY, String(Date.now()));
+      } catch (_) {}
+    }
+
+    async function triggerPwaInstall() {
+      if (!deferredInstallPrompt) {
+        if (isIosDevice()) {
+          const iosBox = document.getElementById("iosInstallGuide");
+          if (iosBox) iosBox.classList.remove("hidden");
+        }
+        return;
+      }
+
+      try {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice && choice.outcome === "accepted") {
+          showShareToast("✓ កំពុងដំឡើង BlueBite App...");
+          const modal = document.getElementById("autoInstallModal");
+          if (modal) modal.classList.add("hidden");
+          const btn = document.getElementById("headerInstallBtn");
+          if (btn) btn.classList.add("hidden");
+        }
+      } catch (_) {
+      } finally {
+        deferredInstallPrompt = null;
+        updateHeaderInstallButton();
+      }
+    }
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      updateHeaderInstallButton();
+      setTimeout(() => {
+        openAutoInstallModal(false);
+      }, 900);
+    });
+
+    window.addEventListener("appinstalled", () => {
+      deferredInstallPrompt = null;
+      const modal = document.getElementById("autoInstallModal");
+      if (modal) modal.classList.add("hidden");
+      const btn = document.getElementById("headerInstallBtn");
+      if (btn) btn.classList.add("hidden");
+      showShareToast("✓ បានដំឡើង BlueBite App រួចរាល់!");
+    });
 
     function showShareToast(msg) {
       const toast = document.getElementById("shareToast");
@@ -1573,6 +1803,7 @@
       loadHome(currentSearchQuery);
       loadCart();
       loadOrders();
+      setTimeout(() => openAutoInstallModal(false), 700);
     }
 
     function getOrderEtaInfo(order) {
@@ -2356,6 +2587,7 @@
       document.getElementById("signupModal").classList.add("hidden");
     }
     updateCustomerSummaryUI();
+    updateHeaderInstallButton();
     loadHome();
     loadCart();
     loadOrders();
@@ -2363,6 +2595,9 @@
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         navigator.serviceWorker.register("/sw.js").catch(() => {});
+        if (isIosDevice() && !isAppAlreadyInstalled()) {
+          setTimeout(() => openAutoInstallModal(false), 1200);
+        }
       });
     }
   </script>
