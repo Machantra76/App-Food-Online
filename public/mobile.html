@@ -1240,12 +1240,14 @@
 
   <script>
     const USER_ID = 1;
+    const DEVICE_ID_STORAGE_KEY = "bluebite_device_id_v1";
     const PROFILE_STORAGE_KEY = "bluebite_customer_profile_v1";
     const MY_ORDER_IDS_KEY = "bluebite_my_order_ids_v1";
     const ORDER_ETA_TRACK_KEY = "bluebite_order_eta_track_v1";
     const INSTALL_DISMISSED_KEY = "bluebite_install_dismissed_at_v1";
     let deferredInstallPrompt = null;
     let activeUserId = USER_ID;
+    let deviceId = "";
     let customerProfile = {
       name: "",
       phone: "",
@@ -1266,6 +1268,39 @@
     let slideCartDismissed = false;
     let lastAddedFoodSnapshot = null;
     let shareToastTimer = null;
+
+    function getOrCreateDeviceId() {
+      if (deviceId) return deviceId;
+      try {
+        const existing = (localStorage.getItem(DEVICE_ID_STORAGE_KEY) || "").trim();
+        if (existing) {
+          deviceId = existing;
+          return deviceId;
+        }
+      } catch (_) {}
+
+      const generated = (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function")
+        ? crypto.randomUUID()
+        : `dev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+
+      deviceId = generated;
+      try {
+        localStorage.setItem(DEVICE_ID_STORAGE_KEY, generated);
+      } catch (_) {}
+      return deviceId;
+    }
+
+    function getDeviceHeaders(extra = {}) {
+      return {
+        "X-Device-Id": getOrCreateDeviceId(),
+        ...extra
+      };
+    }
+
+    function withDeviceQuery(url) {
+      const sep = url.includes("?") ? "&" : "?";
+      return `${url}${sep}deviceId=${encodeURIComponent(getOrCreateDeviceId())}`;
+    }
 
     /* ============================================================
        AUTO INSTALL PWA CONTROLLER
@@ -1542,8 +1577,8 @@
       try {
         const res = await fetch("/api/restaurants/" + encodeURIComponent(idStr) + "/like", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ userId: activeUserId })
+          headers: getDeviceHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ userId: activeUserId, deviceId: getOrCreateDeviceId() })
         });
         if (!res.ok) return;
         const data = await res.json();
@@ -1643,6 +1678,7 @@
       try {
         localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify({
           userId: activeUserId,
+          deviceId: getOrCreateDeviceId(),
           name: customerProfile.name,
           phone: customerProfile.phone,
           address: customerProfile.address,
@@ -1652,6 +1688,7 @@
     }
 
     function loadProfileFromStorage() {
+      getOrCreateDeviceId();
       try {
         const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
         if (!raw) return false;
@@ -1664,6 +1701,10 @@
           address: String(parsed.address || "").trim(),
           gps: parsed.gps && typeof parsed.gps === "object" ? parsed.gps : null
         };
+        if (parsed.deviceId && String(parsed.deviceId).trim()) {
+          deviceId = String(parsed.deviceId).trim();
+          try { localStorage.setItem(DEVICE_ID_STORAGE_KEY, deviceId); } catch (_) {}
+        }
         if (parsed.userId !== undefined && parsed.userId !== null && parsed.userId !== "") {
           activeUserId = parsed.userId;
         }
@@ -1772,9 +1813,10 @@
       try {
         const res = await fetch("/api/users/signup", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: getDeviceHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify({
             userId: activeUserId,
+            deviceId: getOrCreateDeviceId(),
             name: customerProfile.name,
             phone: customerProfile.phone,
             address: customerProfile.address,
@@ -1941,7 +1983,10 @@
 
     async function loadNotifications() {
       try {
-        const res = await fetch("/api/orders/" + activeUserId);
+        const res = await fetch(withDeviceQuery("/api/orders/" + activeUserId), {
+          headers: getDeviceHeaders(),
+          cache: "no-store"
+        });
         const data = await res.json();
         const orders = data.orders || [];
         updateOrderBadge(orders);
@@ -2239,7 +2284,10 @@
 
     async function loadHome(q = "") {
       const res = await fetch(
-        "/api/home?q=" + encodeURIComponent(q) + "&userId=" + encodeURIComponent(activeUserId)
+        "/api/home?q=" + encodeURIComponent(q) +
+        "&userId=" + encodeURIComponent(activeUserId) +
+        "&deviceId=" + encodeURIComponent(getOrCreateDeviceId()),
+        { headers: getDeviceHeaders() }
       );
       const data = await res.json();
 
@@ -2421,8 +2469,13 @@
       try {
         const res = await fetch("/api/cart", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ userId: activeUserId, menuItemId, delta })
+          headers: getDeviceHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({
+            userId: activeUserId,
+            deviceId: getOrCreateDeviceId(),
+            menuItemId,
+            delta
+          })
         });
         if (!res.ok) {
           cachedCartItems = previousItems;
@@ -2440,7 +2493,10 @@
     }
 
     async function loadCart() {
-      const res = await fetch("/api/cart/" + activeUserId);
+      const res = await fetch(withDeviceQuery("/api/cart/" + activeUserId), {
+        headers: getDeviceHeaders(),
+        cache: "no-store"
+      });
       const { items } = await res.json();
       cachedCartItems = (items || []).map(item => ({
         ...item,
@@ -2490,6 +2546,7 @@
 
       const payload = {
         userId: activeUserId,
+        deviceId: getOrCreateDeviceId(),
         deliveryAddress,
         customerName: customerProfile.name,
         customerPhone: customerProfile.phone,
@@ -2505,7 +2562,7 @@
 
       const res = await fetch("/api/orders", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getDeviceHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify(payload)
       });
       const data = await res.json();
@@ -2573,7 +2630,10 @@
     }
 
     async function loadOrders() {
-      const res = await fetch("/api/orders/" + activeUserId);
+      const res = await fetch(withDeviceQuery("/api/orders/" + activeUserId), {
+        headers: getDeviceHeaders(),
+        cache: "no-store"
+      });
       const { orders } = await res.json();
       const allOrders = orders || [];
       updateOrderBadge(allOrders);
