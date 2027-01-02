@@ -477,6 +477,23 @@
       padding: 14px; box-shadow: 0 12px 30px rgba(2, 132, 199, 0.25);
       max-height: 70vh; overflow-y: auto;
     }
+    .notif-items-box {
+      margin-top: 6px;
+      padding: 6px 8px;
+      border-radius: 9px;
+      background: #ffffff;
+      border: 1px solid #dbeafe;
+      font-size: 12px;
+      color: #0f172a;
+      line-height: 1.45;
+    }
+    .notif-item-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+    }
     .signup-modal {
       position: fixed; inset: 0; background: rgba(15, 23, 42, 0.72);
       z-index: 60; display: flex; align-items: center; justify-content: center;
@@ -1981,6 +1998,29 @@
       }
     }
 
+    function extractOrderItems(order) {
+      if (!order || typeof order !== "object") return [];
+      const rawItems = Array.isArray(order.items)
+        ? order.items
+        : Array.isArray(order.order_items)
+          ? order.order_items
+          : Array.isArray(order.lines)
+            ? order.lines
+            : [];
+      const sourceMenu = cachedAllMenu.length ? cachedAllMenu : cachedMenu;
+
+      return rawItems.map(item => {
+        const menuId = item.menu_item_id ?? item.menuItemId ?? item.id;
+        const matchedMenu = menuId !== undefined && menuId !== null
+          ? sourceMenu.find(m => String(m.id) === String(menuId))
+          : null;
+        return {
+          name: item.name || item.menu_name || item.menuItemName || matchedMenu?.name || "មុខម្ហូប",
+          quantity: item.quantity ?? item.qty ?? 1
+        };
+      });
+    }
+
     async function loadNotifications() {
       try {
         const res = await fetch(withDeviceQuery("/api/orders/" + activeUserId), {
@@ -1997,13 +2037,29 @@
         }
         document.getElementById("notifList").innerHTML = displayOrders.slice(0, 6).map(o => {
           const eta = getOrderEtaInfo(o);
+          const orderItems = extractOrderItems(o);
+          const itemsListHtml = orderItems.length
+            ? `<div class="notif-items-box">
+                 ${orderItems.map(it => `
+                   <div class="notif-item-line">
+                     <span>🍽️ ${it.name}</span>
+                     <span class="num" style="color:#0284c7; font-weight:800;">× ${it.quantity}</span>
+                   </div>
+                 `).join("")}
+               </div>`
+            : `<div style="font-size:12px; color:#64748b; margin-top:4px;">🍽️ មុខម្ហូបដែលបានកុម្ម៉ង់</div>`;
+
           return `
-            <div style="padding:10px; border-radius:12px; background:#f0f9ff; margin-bottom:8px; border:1px solid #bae6fd;">
-              <div style="display:flex; justify-content:space-between; font-weight:700; color:#0369a1;">
+            <div onclick="document.getElementById('notifModal').classList.add('hidden'); switchTab('orders');" style="padding:10px; border-radius:12px; background:#f0f9ff; margin-bottom:8px; border:1px solid #bae6fd; cursor:pointer;">
+              <div style="display:flex; justify-content:space-between; align-items:center; font-weight:700; color:#0369a1;">
                 <span class="num">Order #${o.id}</span>
-                <span>${o.status}</span>
+                <span class="badge">${o.status}</span>
               </div>
-              <div style="font-size:12px; color:#475569; margin-top:3px;">${eta.label} • <span class="num">$${Number(o.total_amount).toFixed(2)}</span></div>
+              ${itemsListHtml}
+              <div style="font-size:12px; color:#475569; margin-top:6px; display:flex; justify-content:space-between; align-items:center;">
+                <span>${eta.label}</span>
+                <strong class="num" style="color:#0284c7;">$${Number(o.total_amount).toFixed(2)}</strong>
+              </div>
             </div>
           `;
         }).join("");
@@ -2587,20 +2643,12 @@
       }
 
       container.innerHTML = list.map(o => {
-        const items = Array.isArray(o.items)
-          ? o.items
-          : Array.isArray(o.order_items)
-            ? o.order_items
-            : Array.isArray(o.lines)
-              ? o.lines
-              : [];
+        const items = extractOrderItems(o);
 
         const itemsHtml = items.length
           ? `<div style="margin-top:6px; font-size:13px; color:#334155;">
                ${items.map(item => {
-                 const itemName = item.name || item.menu_name || item.menuItemName || "មុខម្ហូប";
-                 const qty = item.quantity ?? item.qty ?? 1;
-                 return `<div class="num">• ${itemName} × ${qty}</div>`;
+                 return `<div class="num">• ${item.name} × ${item.quantity}</div>`;
                }).join("")}
              </div>`
           : `<div style="margin-top:6px; font-size:12px; color:#64748b;">មិនមានបញ្ជីមុខម្ហូប</div>`;
